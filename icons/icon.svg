@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#4d311f"/>
+      <stop offset="100%" stop-color="#1c110b"/>
+    </radialGradient>
+    <linearGradient id="crown" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff199"/>
+      <stop offset="55%" stop-color="#ffd23f"/>
+      <stop offset="100%" stop-color="#d68c00"/>
+    </linearGradient>
+    <radialGradient id="fur" cx="45%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#f5a958"/>
+      <stop offset="70%" stop-color="#de8232"/>
+      <stop offset="100%" stop-color="#b55d1c"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Rounded app tile background -->
+  <rect width="512" height="512" rx="108" fill="url(#bg)"/>
+
+  <!-- Hex underground frame -->
+  <polygon points="256,42 442,149 442,363 256,470 70,363 70,149" fill="#6b4a33" stroke="#d99659" stroke-width="14"/>
+  <polygon points="256,64 422,160 422,352 256,448 90,352 90,160" fill="none" stroke="#ffd54f" stroke-width="5" opacity="0.65"/>
+
+  <!-- Royal burgundy mat -->
+  <circle cx="256" cy="280" r="136" fill="#7d2a20" stroke="#ffd566" stroke-width="6" opacity="0.9"/>
+
+  <!-- Curled sleeping Shiba body -->
+  <ellipse cx="258" cy="312" rx="112" ry="80" fill="url(#fur)" stroke="#6e3410" stroke-width="7"/>
+  <ellipse cx="268" cy="342" rx="68" ry="34" fill="#fff2dc"/>
+
+  <!-- Curled bushy tail -->
+  <ellipse cx="348" cy="306" rx="42" ry="28" transform="rotate(-24 348 306)" fill="#e89442" stroke="#6e3410" stroke-width="6"/>
+  <ellipse cx="364" cy="292" rx="20" ry="14" transform="rotate(-24 364 292)" fill="#fff4e0"/>
+
+  <!-- Shiba Ears -->
+  <path d="M168 232 Q188 164 224 218 Z" fill="#d97c2e" stroke="#6e3410" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M182 224 Q194 186 212 216 Z" fill="#ffdfc4"/>
+  <path d="M344 232 Q324 164 288 218 Z" fill="#d97c2e" stroke="#6e3410" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M330 224 Q318 186 300 216 Z" fill="#ffdfc4"/>
+
+  <!-- Shiba Head -->
+  <ellipse cx="256" cy="256" rx="84" ry="70" fill="url(#fur)" stroke="#6e3410" stroke-width="7"/>
+  <ellipse cx="220" cy="280" rx="42" ry="32" fill="#fff4e2"/>
+  <ellipse cx="292" cy="280" rx="42" ry="32" fill="#fff4e2"/>
+  <ellipse cx="256" cy="286" rx="44" ry="32" fill="#fff4e2"/>
+
+  <!-- Cream eyebrows -->
+  <ellipse cx="230" cy="236" rx="13" ry="8" fill="#fff4e2"/>
+  <ellipse cx="282" cy="236" rx="13" ry="8" fill="#fff4e2"/>
+
+  <!-- Peaceful closed eyes -->
+  <path d="M208 260 Q226 278 244 260" fill="none" stroke="#3b2112" stroke-width="8" stroke-linecap="round"/>
+  <path d="M268 260 Q286 278 304 260" fill="none" stroke="#3b2112" stroke-width="8" stroke-linecap="round"/>
+
+  <!-- Rosy cheeks -->
+  <ellipse cx="198" cy="280" rx="16" ry="10" fill="#f48076" opacity="0.38"/>
+  <ellipse cx="314" cy="280" rx="16" ry="10" fill="#f48076" opacity="0.38"/>
+
+  <!-- Nose & smile -->
+  <ellipse cx="256" cy="282" rx="15" ry="11" fill="#2d190e"/>
+  <path d="M240 295 Q248 306 256 296 Q264 306 272 295" fill="none" stroke="#5c331c" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- Golden Crown -->
+  <polygon points="204,192 194,132 232,162 256,112 280,162 318,132 308,192" fill="url(#crown)" stroke="#8a5200" stroke-width="7" stroke-linejoin="round"/>
+  <circle cx="194" cy="128" r="9" fill="#fff5b8"/>
+  <circle cx="256" cy="108" r="11" fill="#fff5b8"/>
+  <circle cx="318" cy="128" r="9" fill="#fff5b8"/>
+  <circle cx="256" cy="172" r="10" fill="#e63946"/>
+  <circle cx="226" cy="175" r="7" fill="#2ec4b6"/>
+  <circle cx="286" cy="175" r="7" fill="#2ec4b6"/>
+</svg>

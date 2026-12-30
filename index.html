@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>柴犬アンダーグロウス</title>
+  <meta name="description" content="王の柴犬と6匹の子犬たちが地下の六角形マップを掘り進める癒やし系コロニーゲーム">
+  <meta name="theme-color" content="#1b120c">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="柴犬地下">
+
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+  <canvas id="game-canvas" aria-label="柴犬アンダーグロウス 地下マップ"></canvas>
+
+  <!-- 左上の表示：掘ったマス / 掘削予約 / 肉 -->
+  <header class="hud-top-left" aria-live="polite">
+    <div class="hud-card">
+      <div class="hud-stat">
+        <span class="hud-label">掘ったマス</span>
+        <div class="hud-value-row">
+          <span id="hud-dug-count" class="hud-value">7</span>
+          <span id="hud-total-count" class="hud-sub">/ 1141</span>
+        </div>
+      </div>
+      <div class="hud-divider" aria-hidden="true"></div>
+      <div class="hud-stat">
+        <span class="hud-label">掘削予約</span>
+        <div class="hud-value-row">
+          <span id="hud-queue-count" class="hud-value hud-value--queue">0</span>
+        </div>
+      </div>
+      <div class="hud-divider" aria-hidden="true"></div>
+      <div class="hud-stat">
+        <span class="hud-label">🍖 肉</span>
+        <div class="hud-value-row">
+          <span id="hud-meat-count" class="hud-value hud-value--meat">60</span>
+          <span id="hud-meat-max" class="hud-sub">/ 100</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 上部中央：チャレンジモード「アカヤマの襲来」タイマー／1分前予告バナー -->
+  <div id="raid-banner" class="raid-banner" hidden aria-live="assertive">
+    <span id="raid-banner-text">🐜 アカヤマの襲来 | 第1波まで 05:00（3匹）</span>
+  </div>
+
+  <!-- 右上の操作ボタン＆「進化の道」コーナー -->
+  <div class="hud-top-right-wrap">
+    <nav class="hud-top-right" aria-label="操作メニュー">
+      <button id="btn-mode-toggle" class="icon-btn icon-btn--mode" type="button" title="通常モード／チャレンジ「アカヤマの襲来」を切替">🐜 襲来モード</button>
+      <button id="btn-install" class="icon-btn icon-btn--install" type="button" hidden title="アプリをインストール">＋ 導入</button>
+      <button id="btn-zoom-in" class="icon-btn" type="button" aria-label="拡大" title="ズームイン">＋</button>
+      <button id="btn-zoom-out" class="icon-btn" type="button" aria-label="縮小" title="ズームアウト">－</button>
+      <button id="btn-sound" class="icon-btn" type="button" aria-label="ミュート" title="音声のオン／オフ">🔊</button>
+      <button id="btn-recenter" class="icon-btn" type="button" aria-label="視点を中央に戻す" title="視点を中央に戻す">⌖</button>
+      <button id="btn-reset" class="icon-btn" type="button" aria-label="マップをリセット" title="マップをリセット">↺</button>
+    </nav>
+
+    <section class="evo-panel" aria-label="進化の道">
+      <div class="evo-header">
+        <div class="evo-title-group">
+          <span class="evo-title">✨ 進化の道</span>
+          <span class="evo-points">生贄P: <strong id="hud-sacrifice-points">0</strong></span>
+        </div>
+        <button id="btn-evo-toggle" class="evo-toggle-btn" type="button" aria-expanded="true" title="開閉">▾</button>
+      </div>
+      <div id="evo-body" class="evo-body">
+        <p class="evo-tip">肉貯蔵タイルを1個作ると生贄P +10（100Pで進化解放）</p>
+        <div class="evo-choices">
+          <button id="btn-evolve-kai" class="evo-choice-btn evo-choice--kai" type="button">
+            <span class="evo-choice-top">
+              <span class="evo-choice-name">🐺 甲斐犬</span>
+              <span id="evo-kai-badge" class="evo-badge">100 P</span>
+            </span>
+            <span class="evo-choice-desc">赤黒トラ毛 / HP150 攻20 / 薙ぎ払い耐性</span>
+          </button>
+          <button id="btn-evolve-pinscher" class="evo-choice-btn evo-choice--pinscher" type="button">
+            <span class="evo-choice-top">
+              <span class="evo-choice-name">🐕‍🦺 ピンシャー</span>
+              <span id="evo-pinscher-badge" class="evo-badge">100 P</span>
+            </span>
+            <span class="evo-choice-desc">1寝床3匹 / HP70 攻10 復活4肉 / 💩満タンでも復活</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 左下のボタン：柴犬／甲斐犬（解放後）／ピンシャー（解放後）／肉貯蔵／トイレ -->
+  <div class="hud-bottom-left">
+    <button
+      id="btn-add-shiba"
+      class="add-shiba-btn"
+      type="button"
+      aria-pressed="false"
+      title="空きマスで柴犬（50肉）、既存の柴犬タイルを触るとマメシバ（50肉）を増やす"
+    >
+      <span class="add-shiba-icon" aria-hidden="true">🐕</span>
+      <span class="add-shiba-text">
+        <span id="add-shiba-label" class="add-shiba-title">柴犬を増やす</span>
+        <span class="add-shiba-meta">50肉・<strong id="hud-shiba-count">6</strong>匹 / 豆<strong id="hud-mame-count">0</strong></span>
+      </span>
+    </button>
+
+    <button
+      id="btn-add-kai"
+      class="add-shiba-btn add-kai-btn"
+      type="button"
+      aria-pressed="false"
+      hidden
+      title="掘ったマスに甲斐犬の寝床を設置（100肉・HP150・攻撃20・復活15肉）"
+    >
+      <span class="add-shiba-icon add-kai-icon" aria-hidden="true">🐺</span>
+      <span class="add-shiba-text">
+        <span id="add-kai-label" class="add-shiba-title">甲斐犬を増やす</span>
+        <span class="add-shiba-meta">100肉・現在 <strong id="hud-kai-count">0</strong> 匹</span>
+      </span>
+    </button>
+
+    <button
+      id="btn-add-pinscher"
+      class="add-shiba-btn add-pinscher-btn"
+      type="button"
+      aria-pressed="false"
+      hidden
+      title="掘ったマスにピンシャーの寝床を設置（100肉・1寝床3匹・HP70・攻撃10・復活4肉）"
+    >
+      <span class="add-shiba-icon add-pinscher-icon" aria-hidden="true">🐕‍🦺</span>
+      <span class="add-shiba-text">
+        <span id="add-pinscher-label" class="add-shiba-title">ピンシャーを増やす</span>
+        <span class="add-shiba-meta">100肉 (3匹)・現在 <strong id="hud-pinscher-count">0</strong> 匹</span>
+      </span>
+    </button>
+
+    <button
+      id="btn-add-storage"
+      class="add-shiba-btn add-storage-btn"
+      type="button"
+      aria-pressed="false"
+      title="掘ったマスに肉貯蔵タイルを設置（10肉/+50容量・生贄P+10）"
+    >
+      <span class="add-shiba-icon add-storage-icon" aria-hidden="true">🍖</span>
+      <span class="add-shiba-text">
+        <span id="add-storage-label" class="add-shiba-title">肉貯蔵を作る</span>
+        <span class="add-shiba-meta">10肉 (+50/P+10)・<strong id="hud-storage-count">0</strong> 個</span>
+      </span>
+    </button>
+
+    <button
+      id="btn-add-toilet"
+      class="add-shiba-btn add-toilet-btn"
+      type="button"
+      aria-pressed="false"
+      title="掘ったマスにトイレタイルを設置（10肉・5秒間に1うんこ浄化）"
+    >
+      <span class="add-shiba-icon add-toilet-icon" aria-hidden="true">🚽</span>
+      <span class="add-shiba-text">
+        <span id="add-toilet-label" class="add-shiba-title">トイレを作る</span>
+        <span class="add-shiba-meta">10肉 (5秒浄化)・<strong id="hud-toilet-count">0</strong> 個</span>
+      </span>
+    </button>
+  </div>
+
+  <!-- 下部ガイド／全掘削バナー -->
+  <div class="hud-bottom">
+    <div id="complete-banner" class="complete-banner" hidden>👑 地下帝国がすべて開拓されました！</div>
+    <div id="hint-pill" class="hint-pill">明るい茶色のフチの土をタップして掘削予約（再タップでキャンセル）</div>
+  </div>
+
+  <script defer src="./js/hex.js"></script>
+  <script defer src="./js/audio.js"></script>
+  <script defer src="./js/game.js"></script>
+  <script defer src="./js/renderer.js"></script>
+  <script defer src="./js/main.js"></script>
+</body>
+</html>
