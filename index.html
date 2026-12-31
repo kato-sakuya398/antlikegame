@@ -45,6 +45,13 @@
           <span id="hud-meat-max" class="hud-sub">/ 100</span>
         </div>
       </div>
+      <div class="hud-divider" aria-hidden="true"></div>
+      <div class="hud-stat">
+        <span class="hud-label">⚔️ 残り敵</span>
+        <div class="hud-value-row">
+          <span id="hud-enemy-count" class="hud-value hud-value--enemy">55</span>
+        </div>
+      </div>
     </div>
   </header>
 
@@ -116,7 +123,7 @@
         title="あそびかたガイドを開く"
       >
         <span>？</span>
-        <span id="help-new-dot" class="help-new-dot" hidden>NEW</span>
+        <span id="help-new-dot" class="help-new-dot">!</span>
       </button>
 
       <button
@@ -212,6 +219,18 @@
       <p class="modal-msg">女王の柴犬が倒れてしまいました…。もう一度巣を立て直しましょう！</p>
       <div class="modal-actions">
         <button id="btn-gameover-retry" class="modal-btn modal-btn--primary" type="button">もう一度挑戦（リセット）</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ゲームクリアモーダル（敵をすべて撃破） -->
+  <div id="gameclear-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true">
+    <div class="modal-card modal-card--clear">
+      <h2 class="modal-title">🏆 GAME CLEAR!!</h2>
+      <p id="gameclear-msg" class="modal-msg">地下のすべての敵を倒し、柴犬帝国が完全勝利しました！</p>
+      <div class="modal-actions">
+        <button id="btn-clear-continue" class="modal-btn modal-btn--primary" type="button">このまま開拓を続ける</button>
+        <button id="btn-clear-reset" class="modal-btn modal-btn--cancel" type="button">最初から遊ぶ</button>
       </div>
     </div>
   </div>

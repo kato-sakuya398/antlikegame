@@ -10,6 +10,7 @@
   const queueCountEl = document.getElementById('hud-queue-count');
   const meatCountEl = document.getElementById('hud-meat-count');
   const meatMaxEl = document.getElementById('hud-meat-max');
+  const enemyCountEl = document.getElementById('hud-enemy-count');
   const modeToggleBtn = document.getElementById('btn-mode-toggle');
   const raidBanner = document.getElementById('raid-banner');
   const raidBannerText = document.getElementById('raid-banner-text');
@@ -54,6 +55,10 @@
   const confirmNoBtn = document.getElementById('btn-confirm-no');
   const gameoverModal = document.getElementById('gameover-modal');
   const gameoverRetryBtn = document.getElementById('btn-gameover-retry');
+  const gameclearModal = document.getElementById('gameclear-modal');
+  const gameclearMsg = document.getElementById('gameclear-msg');
+  const clearContinueBtn = document.getElementById('btn-clear-continue');
+  const clearResetBtn = document.getElementById('btn-clear-reset');
   const hintPill = document.getElementById('hint-pill');
   const completeBanner = document.getElementById('complete-banner');
 
@@ -118,15 +123,29 @@
       always: false,
       title: 'チャレンジモード「ハイエナの襲来」',
       body: [
-        '北側の丸い空洞にある削れない岩3個の側面穴から、5分ごとに3匹ずつ増えるハイエナ（HP300・攻撃30）が襲来します（1分前に上部で予告が出ます）。',
-        'ハイエナは仲間を咥えて連れ去ったり、肉を40奪って巣穴へ逃げ帰ろうとします。逃げ切られる前に倒せば仲間も肉も取り返せます！',
+        '北側の丸い空洞にある削れない岩3個の側面に刻まれた出入り口から、5分ごとに3匹ずつ増えるハイエナ（HP300・攻撃30）が襲来します（1分前に上部で予告が出ます）。',
+        'ハイエナは仲間を咥えて連れ去ったり、肉を40奪って岩の出入り口へ逃げ帰ろうとします。逃げ切られる前に倒せば仲間も肉も取り返せます！',
         '仲間が連れ去られてしまうと、その寝床は3分間復活不能（🔒ロック）になります。また犬がいなくなると女王（HP1000）が攻撃され、女王が倒れるとゲームオーバーです！',
       ],
     },
   ];
 
+  const HELP_READ_KEY = 'shiba_help_read_v1';
+  let readHelpIds = new Set();
+  try {
+    const savedRead = JSON.parse(global.localStorage.getItem(HELP_READ_KEY) || '[]');
+    if (Array.isArray(savedRead)) savedRead.forEach((id) => readHelpIds.add(id));
+  } catch (e) {}
+
+  function markHelpRead(id) {
+    if (!id || readHelpIds.has(id)) return;
+    readHelpIds.add(id);
+    try {
+      global.localStorage.setItem(HELP_READ_KEY, JSON.stringify(Array.from(readHelpIds)));
+    } catch (e) {}
+  }
+
   let selectedHelpId = 'tiles';
-  let lastUnlockedHelpCount = 4;
   let pendingRevokeBreed = null;
 
   const sound = new SoundEngine();
@@ -144,6 +163,11 @@
 
     if (meatCountEl) meatCountEl.textContent = String(game.meat);
     if (meatMaxEl) meatMaxEl.textContent = `/ ${game.getMaxMeat()}`;
+    if (enemyCountEl) {
+      const activeEnemies = game.boars.length;
+      const totalLeft = game.remainingEnemyTiles + activeEnemies;
+      enemyCountEl.textContent = String(totalLeft);
+    }
 
     if (shibaCountEl) {
       shibaCountEl.textContent = String(game.countDogsByType('shiba'));
@@ -285,6 +309,15 @@
       gameoverModal.hidden = !game.gameOver;
     }
 
+    if (gameclearModal) {
+      const showClear = game.gameClear && !game.gameClearDismissed;
+      gameclearModal.hidden = !showClear;
+      if (showClear && gameclearMsg) {
+        gameclearMsg.textContent =
+          `すべての敵を撃破しました！（掘ったマス: ${game.dugCount} / 生存中の犬: ${game.puppies.length}匹）`;
+      }
+    }
+
     renderHelpGuide();
 
     if (hintPill) {
@@ -365,14 +398,19 @@
   function renderHelpGuide() {
     if (!helpTabsEl || !helpContentEl) return;
     const topics = getVisibleHelpTopics();
-    if (topics.length > lastUnlockedHelpCount) {
-      lastUnlockedHelpCount = topics.length;
-      if (helpNewDot && helpPanel && helpPanel.hidden) {
-        helpNewDot.hidden = false;
-      }
-    }
     if (!topics.some((t) => t.id === selectedHelpId)) {
       selectedHelpId = topics[0].id;
+    }
+
+    // If the guide box is currently open, mark the currently viewed topic as read
+    if (helpPanel && !helpPanel.hidden) {
+      markHelpRead(selectedHelpId);
+    }
+
+    // Show "!" badge on the "?" button whenever ANY unlocked topic is still unread!
+    const hasUnread = topics.some((t) => !readHelpIds.has(t.id));
+    if (helpNewDot) {
+      helpNewDot.hidden = !hasUnread;
     }
 
     helpTabsEl.innerHTML = '';
@@ -380,9 +418,11 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'help-tab-btn' + (topic.id === selectedHelpId ? ' is-selected' : '');
-      btn.textContent = topic.label;
+      const isUnread = !readHelpIds.has(topic.id);
+      btn.innerHTML = topic.label + (isUnread ? '<span class="help-tab-bang">!</span>' : '');
       btn.addEventListener('click', () => {
         selectedHelpId = topic.id;
+        markHelpRead(topic.id);
         renderHelpGuide();
       });
       helpTabsEl.appendChild(btn);
@@ -656,13 +696,31 @@
     });
   }
 
+  if (clearContinueBtn) {
+    clearContinueBtn.addEventListener('click', () => {
+      game.gameClearDismissed = true;
+      updateHud();
+    });
+  }
+
+  if (clearResetBtn) {
+    clearResetBtn.addEventListener('click', () => {
+      game.resetGame();
+      renderer.resetCamera();
+    });
+  }
+
   if (helpBtn && helpPanel) {
     helpBtn.addEventListener('click', () => {
       const opening = helpPanel.hidden;
       helpPanel.hidden = !opening;
       helpBtn.setAttribute('aria-expanded', opening ? 'true' : 'false');
       if (opening) {
-        if (helpNewDot) helpNewDot.hidden = true;
+        // Jump straight to the first unread topic when opening!
+        const topics = getVisibleHelpTopics();
+        const firstUnread = topics.find((t) => !readHelpIds.has(t.id));
+        if (firstUnread) selectedHelpId = firstUnread.id;
+        markHelpRead(selectedHelpId);
         renderHelpGuide();
       }
     });

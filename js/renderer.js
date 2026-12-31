@@ -366,31 +366,19 @@
         ctx.fill();
       }
 
-      // Raid entrance burrow mark in Challenge Mode ("アカヤマの襲来") at (8,0)
+      // Subtle warning floor threshold outside the rock side archway (actual door is carved on the rock's side face)
       if (tile.isRaidEntrance) {
         const pulse = 0.5 + 0.5 * Math.sin(this.game.time * 3.8);
-        const holeGrad = ctx.createRadialGradient(tile.x, tile.y, 4, tile.x, tile.y, HEX_SIZE * 0.72);
-        holeGrad.addColorStop(0, '#0d0404');
-        holeGrad.addColorStop(0.68, '#380e0e');
-        holeGrad.addColorStop(1, 'rgba(180, 38, 28, 0)');
-        ctx.fillStyle = holeGrad;
+        ctx.save();
+        const edgeX = tile.x - HEX_SIZE * Hex.SQRT3 * 0.5;
+        const glow = ctx.createRadialGradient(edgeX + 4, tile.y, 2, edgeX + 12, tile.y, 28);
+        glow.addColorStop(0, `rgba(180, 32, 24, ${0.42 + pulse * 0.2})`);
+        glow.addColorStop(1, 'rgba(180, 32, 24, 0)');
+        ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.arc(tile.x, tile.y, HEX_SIZE * 0.72, 0, Math.PI * 2);
+        ctx.arc(edgeX + 10, tile.y, 28, 0, Math.PI * 2);
         ctx.fill();
-
-        ctx.strokeStyle = `rgba(255, 82, 82, ${0.55 + pulse * 0.35})`;
-        ctx.lineWidth = 2.2;
-        ctx.setLineDash([5, 4]);
-        ctx.beginPath();
-        ctx.arc(tile.x, tile.y, HEX_SIZE * 0.58, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        ctx.fillStyle = '#ffcdd2';
-        ctx.font = '800 9.5px "Hiragino Sans", "Segoe UI", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('🐾巣穴', tile.x, tile.y + 1);
+        ctx.restore();
       }
 
       // Royal chamber soft circular carpet under the King Shiba
@@ -726,6 +714,59 @@
       ctx.strokeStyle = '#1b1d21';
       ctx.lineWidth = 2.6;
       ctx.stroke();
+
+      // Hyena Cave Archway carved directly into the right side face (側面) of rock tile (2,-4)!
+      if (tile && tile.hasRockSideArch) {
+        const pulse = 0.5 + 0.5 * Math.sin(this.game.time * 4.0);
+        const sideX = cx + r * Hex.SQRT3 * 0.5;
+        const archHalfH = r * 0.42;
+
+        // Carved stone arch rim protruding slightly along the East hex edge
+        ctx.fillStyle = '#2c2320';
+        ctx.strokeStyle = `rgba(255, 112, 82, ${0.55 + pulse * 0.35})`;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(sideX + 2, cy - archHalfH - 3);
+        ctx.quadraticCurveTo(sideX - 22, cy - archHalfH - 1, sideX - 20, cy);
+        ctx.quadraticCurveTo(sideX - 22, cy + archHalfH + 1, sideX + 2, cy + archHalfH + 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Pitch-black cave mouth hollowed into the rock side face
+        const caveGrad = ctx.createLinearGradient(sideX - 16, cy, sideX + 4, cy);
+        caveGrad.addColorStop(0, '#070202');
+        caveGrad.addColorStop(0.7, '#260909');
+        caveGrad.addColorStop(1, '#4a1210');
+        ctx.fillStyle = caveGrad;
+        ctx.beginPath();
+        ctx.moveTo(sideX + 1.5, cy - archHalfH + 2);
+        ctx.quadraticCurveTo(sideX - 16, cy - archHalfH + 3, sideX - 15, cy);
+        ctx.quadraticCurveTo(sideX - 16, cy + archHalfH - 3, sideX + 1.5, cy + archHalfH - 2);
+        ctx.closePath();
+        ctx.fill();
+
+        // Subtle glowing predator eyes peering from inside the dark rock doorway
+        ctx.fillStyle = `rgba(255, 213, 79, ${0.45 + pulse * 0.45})`;
+        ctx.beginPath();
+        ctx.arc(sideX - 8, cy - 3.5, 1.4, 0, Math.PI * 2);
+        ctx.arc(sideX - 8, cy + 3.5, 1.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Compact label near the side doorway
+        ctx.fillStyle = 'rgba(42, 12, 12, 0.88)';
+        roundRectPath(ctx, sideX - 22, cy - archHalfH - 17, 44, 13, 6);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 138, 101, 0.78)';
+        ctx.lineWidth = 1.0;
+        ctx.stroke();
+        ctx.fillStyle = '#ffd5cc';
+        ctx.font = '800 8.8px "Hiragino Sans", "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('🐾出入口', sideX, cy - archHalfH - 10.2);
+      }
+
       ctx.restore();
     }
 

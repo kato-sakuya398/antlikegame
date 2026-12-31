@@ -1,4 +1,4 @@
-const CACHE_NAME = 'shiba-undergrowth-v10';
+const CACHE_NAME = 'shiba-undergrowth-v11';
 const ASSETS = [
   './',
   './index.html',

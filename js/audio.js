@@ -461,6 +461,32 @@
         osc.stop(t + 0.16);
       });
     }
+
+    playVictoryFanfare() {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
+      const offsets = [0, 0.09, 0.18, 0.28, 0.42, 0.54];
+      const durs = [0.16, 0.16, 0.16, 0.22, 0.14, 0.42];
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const t = now + offsets[idx];
+        const d = durs[idx];
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, t);
+
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(0.11, t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + d);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + d + 0.02);
+      });
+    }
   }
 
   global.SoundEngine = SoundEngine;

@@ -96,7 +96,8 @@
     '0,-4', '3,-4',
   ];
   const HYENA_UNBREAKABLE_KEYS = ['1,-4', '2,-4', '2,-5'];
-  const AKAYAMA_ENTRANCE_KEY = '3,-4'; // Side hole flanking the 3 unbreakable rocks
+  const HYENA_ARCH_ROCK_KEY = '2,-4';  // Rock tile whose East side face holds the cave archway
+  const AKAYAMA_ENTRANCE_KEY = '3,-4'; // Walkable floor hex directly outside the rock side archway
   const AKAYAMA_WAVE_INTERVAL = 300;  // 5 minutes between raids
   const AKAYAMA_WARNING_LEAD = 60;    // 1 minute pre-raid warning
   const AKAYAMA_WAVE_STEP = 3;        // +3 hyenas per wave (3, 6, 9, ...)
@@ -237,6 +238,9 @@
       this.queenMaxHp = QUEEN_MAX_HP;
       this.queenHurtTimer = 0;
       this.gameOver = false;
+      this.gameClear = false;
+      this.gameClearDismissed = false;
+      this.remainingEnemyTiles = 0;
       this.rallyKey = null;
 
       // Dynamic Help Guide unlock flags
@@ -319,6 +323,9 @@
       this.queenMaxHp = QUEEN_MAX_HP;
       this.queenHurtTimer = 0;
       this.gameOver = false;
+      this.gameClear = false;
+      this.gameClearDismissed = false;
+      this.remainingEnemyTiles = 0;
       this.rallyKey = null;
       this.raidWave = 1;
       this.raidTimer = AKAYAMA_WAVE_INTERVAL;
@@ -360,6 +367,7 @@
           unbreakable: isUnbreakable,
           isRoyal,
           isRaidEntrance: isChallenge && k === AKAYAMA_ENTRANCE_KEY,
+          hasRockSideArch: isChallenge && k === HYENA_ARCH_ROCK_KEY,
           hasBed: isBed,
           bedDogType: isBed ? 'shiba' : null, // 'shiba' | 'kai' | 'pinscher' | null
           bedSlots: isBed ? [{ status: 'alive', reviveProgress: 0, lockTimer: 0 }] : [],
@@ -587,18 +595,21 @@
 
     spawnAkayamaWave() {
       const entrance = this.tiles.get(AKAYAMA_ENTRANCE_KEY);
+      const archRock = this.tiles.get(HYENA_ARCH_ROCK_KEY);
       if (!entrance) return;
+      // Spawn right out of the rock side archway facing into (3,-4)
+      const doorX = archRock ? (archRock.x + entrance.x) * 0.5 + 8 : entrance.x;
+      const doorY = archRock ? (archRock.y + entrance.y) * 0.5 : entrance.y;
       const count = this.raidWave * AKAYAMA_WAVE_STEP;
       for (let i = 0; i < count; i++) {
         const role = i % 3 === 2 ? 'meat' : 'dog';
         const ant = this.spawnBoarAtTile(entrance, AKAYAMA_MAX_HP, 'akayama', role);
-        // Spread spawn slightly inside entrance hex so wave looks dramatic
-        const jitterAngle = (Math.PI * 2 * i) / Math.max(1, count);
-        ant.x = entrance.x + Math.cos(jitterAngle) * Math.min(16, 4 + i * 1.5);
-        ant.y = entrance.y + Math.sin(jitterAngle) * Math.min(16, 4 + i * 1.5);
+        ant.x = doorX + (i % 3) * 4;
+        ant.y = doorY + ((i % 5) - 2) * 5;
+        ant.angle = 0; // Emerging outward from the East side face of the rock
       }
-      this.spawnTapRingParticle(entrance.x, entrance.y, '#ff5252');
-      this.spawnFloatingText(entrance.x, entrance.y - 24, `🐾 ハイエナ第${this.raidWave}波 (${count}匹) 襲来!!`, '#ff7043');
+      this.spawnTapRingParticle(doorX, doorY, '#ff5252');
+      this.spawnFloatingText(doorX, doorY - 24, `🐾 ハイエナ第${this.raidWave}波 (${count}匹) 襲来!!`, '#ff7043');
       if (this.sound) this.sound.playBoarAppear();
 
       this.raidWave += 1;
@@ -915,10 +926,12 @@
       let dugCount = 0;
       let storageCount = 0;
       let toiletCount = 0;
+      let enemyTileCount = 0;
       for (let i = 0; i < this.tileList.length; i++) {
         const tile = this.tileList[i];
         if (tile.hasMeatStorage) storageCount++;
         if (tile.hasToilet) toiletCount++;
+        if (!tile.dug && (tile.hasBoar || tile.hasBear)) enemyTileCount++;
         if (tile.dug || tile.unbreakable) {
           if (tile.dug) dugCount++;
           tile.adjacentToDug = false;
@@ -938,6 +951,20 @@
       this.dugCount = dugCount;
       this.storageCount = storageCount;
       this.toiletCount = toiletCount;
+      this.remainingEnemyTiles = enemyTileCount;
+    }
+
+    checkGameClear() {
+      if (this.gameOver || this.gameClear) return;
+      if (this.remainingEnemyTiles === 0 && this.boars.length === 0) {
+        this.gameClear = true;
+        this.spawnDigCompleteBurst(0, 0);
+        this.spawnTapRingParticle(0, 0, '#ffe066');
+        this.spawnFloatingText(0, -28, '👑 GAME CLEAR!!', '#ffe066');
+        if (this.sound) this.sound.playVictoryFanfare();
+        this.saveState();
+        this.emitChange();
+      }
     }
 
     isWalkableKey(k) {
@@ -1431,8 +1458,8 @@
         }
       }
 
-      // Challenge Mode ("アカヤマの襲来"): 5-minute countdown + 1-minute warning + escalating waves
-      if (this.gameMode === 'akayama') {
+      // Challenge Mode ("ハイエナの襲来"): 5-minute countdown + 1-minute warning + escalating waves
+      if (this.gameMode === 'akayama' && !this.gameClear) {
         this.updateAkayamaRaidTimer(clampedDt);
       }
 
@@ -2068,6 +2095,7 @@
 
       if (this.boars.length === 0) {
         this.assignPuppiesToActiveTarget();
+        this.checkGameClear();
       }
       this.saveState();
       this.emitChange();
@@ -2690,6 +2718,7 @@
           }
         }
         this.assignPuppiesToActiveTarget();
+        this.checkGameClear();
       }
 
       this.saveState();

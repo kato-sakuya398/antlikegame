@@ -92,6 +92,10 @@ body {
   color: #ff9a76;
 }
 
+.hud-value--enemy {
+  color: #ff7979;
+}
+
 .hud-sub {
   font-size: 12px;
   font-weight: 600;
@@ -420,14 +424,50 @@ body {
   position: absolute;
   top: -7px;
   right: -7px;
-  padding: 1px 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 21px;
+  height: 21px;
   border-radius: 999px;
-  background: #ff5252;
+  background: #ff3d3d;
+  border: 2px solid #fff5e4;
   color: #ffffff;
-  font-size: 9px;
+  font-size: 13px;
   font-weight: 900;
-  letter-spacing: 0.03em;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  line-height: 1;
+  box-shadow: 0 2px 8px rgba(255, 61, 61, 0.7);
+  animation: helpBangPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes helpBangPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.16); }
+}
+
+.help-tab-bang {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  margin-left: 4px;
+  border-radius: 999px;
+  background: #ff3d3d;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 900;
+  vertical-align: middle;
+}
+
+.modal-card--clear {
+  border-color: #ffd54f;
+  box-shadow: 0 0 0 3px rgba(255, 213, 79, 0.28), 0 18px 46px rgba(0, 0, 0, 0.65);
+}
+
+.modal-card--clear .modal-title {
+  color: #ffe066;
+  font-size: 22px;
 }
 
 /* Beginner Guide Box (left-bottom) */
