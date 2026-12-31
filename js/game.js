@@ -93,11 +93,16 @@
   const HYENA_GROTTO_DUG_KEYS = [
     '0,-2', '1,-2',
     '0,-3', '1,-3', '2,-3',
-    '0,-4', '3,-4',
+    '0,-4', '1,-5', '3,-4',
   ];
   const HYENA_UNBREAKABLE_KEYS = ['1,-4', '2,-4', '2,-5'];
-  const HYENA_ARCH_ROCK_KEY = '2,-4';  // Rock tile whose East side face holds the cave archway
-  const AKAYAMA_ENTRANCE_KEY = '3,-4'; // Walkable floor hex directly outside the rock side archway
+  // 3 doorways carved directly into the side faces of the 3 unbreakable rocks:
+  const HYENA_DOORWAYS = [
+    { rockKey: '1,-4', exitKey: '1,-3' }, // South-East side face of west rock
+    { rockKey: '2,-4', exitKey: '3,-4' }, // East side face of east rock
+    { rockKey: '2,-5', exitKey: '1,-5' }, // West side face of north rock
+  ];
+  const HYENA_ENTRANCE_KEY_SET = new Set(HYENA_DOORWAYS.map((d) => d.exitKey));
   const AKAYAMA_WAVE_INTERVAL = 300;  // 5 minutes between raids
   const AKAYAMA_WARNING_LEAD = 60;    // 1 minute pre-raid warning
   const AKAYAMA_WAVE_STEP = 3;        // +3 hyenas per wave (3, 6, 9, ...)
@@ -336,6 +341,12 @@
       const isChallenge = this.gameMode === 'akayama';
       const grottoSet = isChallenge ? new Set(HYENA_GROTTO_DUG_KEYS) : null;
       const rockSet = isChallenge ? new Set(HYENA_UNBREAKABLE_KEYS) : null;
+      const doorwayByRock = isChallenge
+        ? new Map(HYENA_DOORWAYS.map((d) => [d.rockKey, d.exitKey]))
+        : null;
+      const doorwayByExit = isChallenge
+        ? new Map(HYENA_DOORWAYS.map((d) => [d.exitKey, d.rockKey]))
+        : null;
 
       const coords = Hex.generateHexDisk(MAP_RADIUS);
       for (let i = 0; i < coords.length; i++) {
@@ -366,8 +377,9 @@
           dug,
           unbreakable: isUnbreakable,
           isRoyal,
-          isRaidEntrance: isChallenge && k === AKAYAMA_ENTRANCE_KEY,
-          hasRockSideArch: isChallenge && k === HYENA_ARCH_ROCK_KEY,
+          isRaidEntrance: !!(doorwayByExit && doorwayByExit.has(k)),
+          raidSourceRockKey: doorwayByExit ? (doorwayByExit.get(k) || null) : null,
+          rockArchExitKey: doorwayByRock ? (doorwayByRock.get(k) || null) : null,
           hasBed: isBed,
           bedDogType: isBed ? 'shiba' : null, // 'shiba' | 'kai' | 'pinscher' | null
           bedSlots: isBed ? [{ status: 'alive', reviveProgress: 0, lockTimer: 0 }] : [],
@@ -594,22 +606,41 @@
     }
 
     spawnAkayamaWave() {
-      const entrance = this.tiles.get(AKAYAMA_ENTRANCE_KEY);
-      const archRock = this.tiles.get(HYENA_ARCH_ROCK_KEY);
-      if (!entrance) return;
-      // Spawn right out of the rock side archway facing into (3,-4)
-      const doorX = archRock ? (archRock.x + entrance.x) * 0.5 + 8 : entrance.x;
-      const doorY = archRock ? (archRock.y + entrance.y) * 0.5 : entrance.y;
       const count = this.raidWave * AKAYAMA_WAVE_STEP;
+      let bannerX = 0;
+      let bannerY = -200;
+
+      // Distribute incoming hyenas evenly across all 3 rock side doorways!
       for (let i = 0; i < count; i++) {
+        const dw = HYENA_DOORWAYS[i % HYENA_DOORWAYS.length];
+        const entrance = this.tiles.get(dw.exitKey);
+        const archRock = this.tiles.get(dw.rockKey);
+        if (!entrance) continue;
+
+        const ang = archRock
+          ? Math.atan2(entrance.y - archRock.y, entrance.x - archRock.x)
+          : 0;
+        const doorX = archRock ? (archRock.x + entrance.x) * 0.5 + Math.cos(ang) * 8 : entrance.x;
+        const doorY = archRock ? (archRock.y + entrance.y) * 0.5 + Math.sin(ang) * 8 : entrance.y;
+
+        if (i === 0) {
+          bannerX = doorX;
+          bannerY = doorY;
+        }
+
         const role = i % 3 === 2 ? 'meat' : 'dog';
         const ant = this.spawnBoarAtTile(entrance, AKAYAMA_MAX_HP, 'akayama', role);
-        ant.x = doorX + (i % 3) * 4;
-        ant.y = doorY + ((i % 5) - 2) * 5;
-        ant.angle = 0; // Emerging outward from the East side face of the rock
+        const slot = Math.floor(i / HYENA_DOORWAYS.length);
+        ant.x = doorX + Math.cos(ang) * (slot * 4);
+        ant.y = doorY + Math.sin(ang) * (slot * 4) + ((slot % 3) - 1) * 4;
+        ant.angle = ang;
+
+        if (i < HYENA_DOORWAYS.length) {
+          this.spawnTapRingParticle(doorX, doorY, '#ff5252');
+        }
       }
-      this.spawnTapRingParticle(doorX, doorY, '#ff5252');
-      this.spawnFloatingText(doorX, doorY - 24, `🐾 ハイエナ第${this.raidWave}波 (${count}匹) 襲来!!`, '#ff7043');
+
+      this.spawnFloatingText(bannerX, bannerY - 24, `🐾 ハイエナ第${this.raidWave}波 (${count}匹) 襲来!!`, '#ff7043');
       if (this.sound) this.sound.playBoarAppear();
 
       this.raidWave += 1;
@@ -1853,9 +1884,7 @@
     }
 
     updateAkayamaAnt(ant, dt, getNeighbors) {
-      const entrance = this.tiles.get(AKAYAMA_ENTRANCE_KEY);
-
-      // Keep carried dog positioned right in front of the ant's mandibles
+      // Keep carried dog positioned right in front of the hyena's jaws
       if (ant.carriedDogId !== null) {
         const carried = this.findDogById(ant.carriedDogId);
         if (carried) {
@@ -1868,23 +1897,22 @@
         }
       }
 
-      // --- RETREATING WITH STOLEN DOG OR 40 MEAT ---
+      // --- RETREATING TO THE NEAREST OF THE 3 ROCK SIDE DOORWAYS ---
       if (ant.antState === 'retreating') {
         ant.moveSpeed = ant.carriedDogId !== null ? AKAYAMA_CARRY_SPEED : AKAYAMA_MOVE_SPEED * 0.85;
 
-        if (!entrance) return;
-        if (ant.currentKey === AKAYAMA_ENTRANCE_KEY && Math.hypot(ant.x - entrance.x, ant.y - entrance.y) < 16) {
+        const curTile = this.tiles.get(ant.currentKey);
+        if (curTile && curTile.isRaidEntrance && Math.hypot(ant.x - curTile.x, ant.y - curTile.y) < 18) {
           this.completeAkayamaAbduction(ant);
           return;
         }
 
         ant.repathTimer -= dt;
-        if (ant.goalKey !== AKAYAMA_ENTRANCE_KEY || ant.path.length === 0 || ant.repathTimer <= 0) {
-          const path = Hex.bfsShortestPath(ant.currentKey, new Set([AKAYAMA_ENTRANCE_KEY]), getNeighbors);
-          ant.goalKey = AKAYAMA_ENTRANCE_KEY;
+        if (!ant.goalKey || !HYENA_ENTRANCE_KEY_SET.has(ant.goalKey) || ant.path.length === 0 || ant.repathTimer <= 0) {
+          const path = Hex.bfsShortestPath(ant.currentKey, HYENA_ENTRANCE_KEY_SET, getNeighbors);
           ant.repathTimer = 0.6;
           if (path && path.length > 0) {
-            const curTile = this.tiles.get(ant.currentKey);
+            ant.goalKey = path[path.length - 1];
             const offCenter = curTile
               ? Math.hypot(ant.x - curTile.x, ant.y - curTile.y) > 0.24 * HEX_SIZE
               : false;
@@ -1896,8 +1924,11 @@
                 ant.waypointY = nextT.y;
               }
             } else {
-              ant.waypointX = entrance.x;
-              ant.waypointY = entrance.y;
+              const exitT = this.tiles.get(ant.goalKey);
+              if (exitT) {
+                ant.waypointX = exitT.x;
+                ant.waypointY = exitT.y;
+              }
             }
           }
         }
@@ -1905,10 +1936,12 @@
         if (ant.path.length > 0) {
           this.stepBoarAlongPath(ant, dt);
         } else {
-          const dx = entrance.x - ant.x;
-          const dy = entrance.y - ant.y;
+          const exitT = (ant.goalKey && this.tiles.get(ant.goalKey)) || (curTile && curTile.isRaidEntrance ? curTile : null);
+          if (!exitT || !exitT.isRaidEntrance) return;
+          const dx = exitT.x - ant.x;
+          const dy = exitT.y - ant.y;
           const dist = Math.hypot(dx, dy);
-          if (dist <= 10) {
+          if (dist <= 12) {
             this.completeAkayamaAbduction(ant);
           } else {
             ant.angle = lerpAngle(ant.angle, Math.atan2(dy, dx), Math.min(1, dt * 12));
