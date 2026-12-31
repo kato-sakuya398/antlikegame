@@ -48,15 +48,15 @@
     </div>
   </header>
 
-  <!-- 上部中央：チャレンジモード「アカヤマの襲来」タイマー／1分前予告バナー -->
+  <!-- 上部中央：チャレンジモード「ハイエナの襲来」タイマー／1分前予告バナー -->
   <div id="raid-banner" class="raid-banner" hidden aria-live="assertive">
-    <span id="raid-banner-text">🐜 アカヤマの襲来 | 第1波まで 05:00（3匹）</span>
+    <span id="raid-banner-text">🐾 ハイエナの襲来 | 第1波まで 05:00（3匹）</span>
   </div>
 
   <!-- 右上の操作ボタン＆「進化の道」コーナー -->
   <div class="hud-top-right-wrap">
     <nav class="hud-top-right" aria-label="操作メニュー">
-      <button id="btn-mode-toggle" class="icon-btn icon-btn--mode" type="button" title="通常モード／チャレンジ「アカヤマの襲来」を切替">🐜 襲来モード</button>
+      <button id="btn-mode-toggle" class="icon-btn icon-btn--mode" type="button" title="通常モード／チャレンジ「ハイエナの襲来」を切替">🐾 ハイエナモード</button>
       <button id="btn-install" class="icon-btn icon-btn--install" type="button" hidden title="アプリをインストール">＋ 導入</button>
       <button id="btn-zoom-in" class="icon-btn" type="button" aria-label="拡大" title="ズームイン">＋</button>
       <button id="btn-zoom-out" class="icon-btn" type="button" aria-label="縮小" title="ズームアウト">－</button>
@@ -69,12 +69,12 @@
       <div class="evo-header">
         <div class="evo-title-group">
           <span class="evo-title">✨ 進化の道</span>
-          <span class="evo-points">生贄P: <strong id="hud-sacrifice-points">0</strong></span>
+          <span class="evo-points">ささげる肉P: <strong id="hud-sacrifice-points">0</strong></span>
         </div>
         <button id="btn-evo-toggle" class="evo-toggle-btn" type="button" aria-expanded="true" title="開閉">▾</button>
       </div>
       <div id="evo-body" class="evo-body">
-        <p class="evo-tip">肉貯蔵タイルを1個作ると生贄P +10（100Pで進化解放）</p>
+        <p class="evo-tip">「肉貯蔵」で女王をタップすると10肉→+10P（片方のみ解放・再押しで取消可）</p>
         <div class="evo-choices">
           <button id="btn-evolve-kai" class="evo-choice-btn evo-choice--kai" type="button">
             <span class="evo-choice-top">
@@ -95,79 +95,125 @@
     </section>
   </div>
 
-  <!-- 左下のボタン：柴犬／甲斐犬（解放後）／ピンシャー（解放後）／肉貯蔵／トイレ -->
-  <div class="hud-bottom-left">
-    <button
-      id="btn-add-shiba"
-      class="add-shiba-btn"
-      type="button"
-      aria-pressed="false"
-      title="空きマスで柴犬（50肉）、既存の柴犬タイルを触るとマメシバ（50肉）を増やす"
-    >
-      <span class="add-shiba-icon" aria-hidden="true">🐕</span>
-      <span class="add-shiba-text">
-        <span id="add-shiba-label" class="add-shiba-title">柴犬を増やす</span>
-        <span class="add-shiba-meta">50肉・<strong id="hud-shiba-count">6</strong>匹 / 豆<strong id="hud-mame-count">0</strong></span>
-      </span>
-    </button>
+  <!-- 左下の「？」ヘルプ箱＋操作ボタン -->
+  <div class="hud-bottom-left-wrap">
+    <!-- 初心者向けヘルプ箱（？ボタンで開閉・×マークで閉じる） -->
+    <section id="help-panel" class="help-panel" hidden aria-label="遊び方ガイド">
+      <div class="help-header">
+        <span class="help-title">📖 あそびかたガイド</span>
+        <button id="btn-help-close" class="help-close-btn" type="button" aria-label="閉じる">×</button>
+      </div>
+      <div id="help-tabs" class="help-tabs" role="tablist"></div>
+      <div id="help-content" class="help-content"></div>
+    </section>
 
-    <button
-      id="btn-add-kai"
-      class="add-shiba-btn add-kai-btn"
-      type="button"
-      aria-pressed="false"
-      hidden
-      title="掘ったマスに甲斐犬の寝床を設置（100肉・HP150・攻撃20・復活15肉）"
-    >
-      <span class="add-shiba-icon add-kai-icon" aria-hidden="true">🐺</span>
-      <span class="add-shiba-text">
-        <span id="add-kai-label" class="add-shiba-title">甲斐犬を増やす</span>
-        <span class="add-shiba-meta">100肉・現在 <strong id="hud-kai-count">0</strong> 匹</span>
-      </span>
-    </button>
+    <div class="hud-bottom-left">
+      <button
+        id="btn-help"
+        class="help-trigger-btn"
+        type="button"
+        aria-expanded="false"
+        title="あそびかたガイドを開く"
+      >
+        <span>？</span>
+        <span id="help-new-dot" class="help-new-dot" hidden>NEW</span>
+      </button>
 
-    <button
-      id="btn-add-pinscher"
-      class="add-shiba-btn add-pinscher-btn"
-      type="button"
-      aria-pressed="false"
-      hidden
-      title="掘ったマスにピンシャーの寝床を設置（100肉・1寝床3匹・HP70・攻撃10・復活4肉）"
-    >
-      <span class="add-shiba-icon add-pinscher-icon" aria-hidden="true">🐕‍🦺</span>
-      <span class="add-shiba-text">
-        <span id="add-pinscher-label" class="add-shiba-title">ピンシャーを増やす</span>
-        <span class="add-shiba-meta">100肉 (3匹)・現在 <strong id="hud-pinscher-count">0</strong> 匹</span>
-      </span>
-    </button>
+      <button
+        id="btn-add-shiba"
+        class="add-shiba-btn"
+        type="button"
+        aria-pressed="false"
+        title="空きマスで柴犬（50肉）、既存の柴犬タイルを触るとマメシバ（50肉）を増やす"
+      >
+        <span class="add-shiba-icon" aria-hidden="true">🐕</span>
+        <span class="add-shiba-text">
+          <span id="add-shiba-label" class="add-shiba-title">柴犬を増やす</span>
+          <span class="add-shiba-meta">50肉・<strong id="hud-shiba-count">6</strong>匹 / 豆<strong id="hud-mame-count">0</strong></span>
+        </span>
+      </button>
 
-    <button
-      id="btn-add-storage"
-      class="add-shiba-btn add-storage-btn"
-      type="button"
-      aria-pressed="false"
-      title="掘ったマスに肉貯蔵タイルを設置（10肉/+50容量・生贄P+10）"
-    >
-      <span class="add-shiba-icon add-storage-icon" aria-hidden="true">🍖</span>
-      <span class="add-shiba-text">
-        <span id="add-storage-label" class="add-shiba-title">肉貯蔵を作る</span>
-        <span class="add-shiba-meta">10肉 (+50/P+10)・<strong id="hud-storage-count">0</strong> 個</span>
-      </span>
-    </button>
+      <button
+        id="btn-add-kai"
+        class="add-shiba-btn add-kai-btn"
+        type="button"
+        aria-pressed="false"
+        hidden
+        title="掘ったマスに甲斐犬の寝床を設置（100肉・HP150・攻撃20・復活15肉）"
+      >
+        <span class="add-shiba-icon add-kai-icon" aria-hidden="true">🐺</span>
+        <span class="add-shiba-text">
+          <span id="add-kai-label" class="add-shiba-title">甲斐犬を増やす</span>
+          <span class="add-shiba-meta">100肉・現在 <strong id="hud-kai-count">0</strong> 匹</span>
+        </span>
+      </button>
 
-    <button
-      id="btn-add-toilet"
-      class="add-shiba-btn add-toilet-btn"
-      type="button"
-      aria-pressed="false"
-      title="掘ったマスにトイレタイルを設置（10肉・5秒間に1うんこ浄化）"
-    >
-      <span class="add-shiba-icon add-toilet-icon" aria-hidden="true">🚽</span>
-      <span class="add-shiba-text">
-        <span id="add-toilet-label" class="add-shiba-title">トイレを作る</span>
-        <span class="add-shiba-meta">10肉 (5秒浄化)・<strong id="hud-toilet-count">0</strong> 個</span>
-      </span>
-    </button>
+      <button
+        id="btn-add-pinscher"
+        class="add-shiba-btn add-pinscher-btn"
+        type="button"
+        aria-pressed="false"
+        hidden
+        title="掘ったマスにピンシャーの寝床を設置（100肉・1寝床3匹・HP70・攻撃10・復活4肉）"
+      >
+        <span class="add-shiba-icon add-pinscher-icon" aria-hidden="true">🐕‍🦺</span>
+        <span class="add-shiba-text">
+          <span id="add-pinscher-label" class="add-shiba-title">ピンシャーを増やす</span>
+          <span class="add-shiba-meta">100肉 (3匹)・現在 <strong id="hud-pinscher-count">0</strong> 匹</span>
+        </span>
+      </button>
+
+      <button
+        id="btn-add-storage"
+        class="add-shiba-btn add-storage-btn"
+        type="button"
+        aria-pressed="false"
+        title="空きマスで肉貯蔵（10肉/+50容量）、女王に重ねると10肉→+10ささげる肉P"
+      >
+        <span class="add-shiba-icon add-storage-icon" aria-hidden="true">🍖</span>
+        <span class="add-shiba-text">
+          <span id="add-storage-label" class="add-shiba-title">肉貯蔵を作る</span>
+          <span class="add-shiba-meta">10肉 (+50)・<strong id="hud-storage-count">0</strong> 個</span>
+        </span>
+      </button>
+
+      <button
+        id="btn-add-toilet"
+        class="add-shiba-btn add-toilet-btn"
+        type="button"
+        aria-pressed="false"
+        title="掘ったマスにトイレタイルを設置（10肉・1個ずつ5秒浄化）"
+      >
+        <span class="add-shiba-icon add-toilet-icon" aria-hidden="true">🚽</span>
+        <span class="add-shiba-text">
+          <span id="add-toilet-label" class="add-shiba-title">トイレを作る</span>
+          <span class="add-shiba-meta">10肉 (1個/5秒)・<strong id="hud-toilet-count">0</strong> 個</span>
+        </span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 進化取り消し確認モーダル（はい／いいえ） -->
+  <div id="confirm-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h2 class="modal-title">進化の解放を取り消しますか？</h2>
+      <p id="confirm-modal-msg" class="modal-msg">解放を取り消した場合いま選択したピンシャーまたは甲斐犬のすべてのタイルと個体が消えますがそれでもいいですか？</p>
+      <div class="modal-actions">
+        <button id="btn-confirm-yes" class="modal-btn modal-btn--danger" type="button">はい</button>
+        <button id="btn-confirm-no" class="modal-btn modal-btn--cancel" type="button">いいえ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ゲームオーバーモーダル（女王HP 0） -->
+  <div id="gameover-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true">
+    <div class="modal-card modal-card--gameover">
+      <h2 class="modal-title">👑 GAME OVER</h2>
+      <p class="modal-msg">女王の柴犬が倒れてしまいました…。もう一度巣を立て直しましょう！</p>
+      <div class="modal-actions">
+        <button id="btn-gameover-retry" class="modal-btn modal-btn--primary" type="button">もう一度挑戦（リセット）</button>
+      </div>
+    </div>
   </div>
 
   <!-- 下部ガイド／全掘削バナー -->

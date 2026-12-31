@@ -190,6 +190,18 @@
             this.drawShibaTileMameshibaHighlight(ctx, tile, tile.key === g.hoverKey);
           }
         }
+        // In 'storage' ("肉貯蔵") mode, highlight Queen (0,0) for offering meat storage -> +10 ささげる肉P!
+        if (g.buildMode === 'storage') {
+          this.drawQueenSacrificeHighlight(ctx, g.hoverKey === '0,0');
+        }
+      }
+
+      // 6c. Draw Rally Beacon (集合マーカー) when player tapped an already-dug tile in dig mode
+      if (g.rallyKey) {
+        const rt = g.tiles.get(g.rallyKey);
+        if (rt && rt.dug) {
+          this.drawRallyBeacon(ctx, rt.x, rt.y, g.time);
+        }
       }
 
       // 7. Draw queued yellow frames (above dirt tiles so frames are razor sharp)
@@ -209,10 +221,14 @@
         }
       }
 
-      // 9. Draw sleeping crowned King Shiba at (0,0)
-      this.drawKingShiba(ctx, 0, 0, g.time, g.kingHappyTimer);
+      // 9. Draw sleeping crowned Queen Shiba at (0,0) (+ Queen HP bar when damaged)
+      const qShake = g.queenHurtTimer > 0 ? (Math.random() - 0.5) * 3.5 : 0;
+      this.drawKingShiba(ctx, qShake, qShake, g.time, g.kingHappyTimer);
+      if (g.queenHp < g.queenMaxHp) {
+        this.drawQueenHpBar(ctx, g.queenHp, g.queenMaxHp);
+      }
 
-      // 10. Draw dogs (Shiba + Kai Ken), Mameshibas, and Wild Boars sorted by Y
+      // 10. Draw dogs, Mameshibas, Boars, Bears, and Hyenas sorted by Y
       const actors = [];
       for (let i = 0; i < g.puppies.length; i++) {
         actors.push({ kind: 'puppy', y: g.puppies[i].y, ref: g.puppies[i] });
@@ -232,7 +248,7 @@
         } else if (actors[i].ref.kind === 'bear') {
           this.drawBear(ctx, actors[i].ref, g.time);
         } else if (actors[i].ref.kind === 'akayama') {
-          this.drawAkayamaAnt(ctx, actors[i].ref, g.time);
+          this.drawHyena(ctx, actors[i].ref, g.time);
         } else {
           this.drawBoar(ctx, actors[i].ref, g.time);
         }
@@ -374,7 +390,7 @@
         ctx.font = '800 9.5px "Hiragino Sans", "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('🐜侵入口', tile.x, tile.y + 1);
+        ctx.fillText('🐾巣穴', tile.x, tile.y + 1);
       }
 
       // Royal chamber soft circular carpet under the King Shiba
@@ -405,6 +421,10 @@
 
     drawUndugTile(ctx, tile) {
       const r = HEX_SIZE - 0.6;
+      if (tile.unbreakable) {
+        this.drawUnbreakableRockTile(ctx, tile.x, tile.y, r, tile);
+        return;
+      }
       // Slight shake while puppies are actively digging this tile
       let jx = 0;
       let jy = 0;
@@ -492,11 +512,11 @@
         ctx.restore();
       }
 
-      // Enemy emblems on unbroken boar & bear boss tiles
+      // Enemy emblems + spawn count badge (×1, ×2, ×4, ×8, ×10) on unbroken boar & bear tiles
       if (tile.hasBear) {
-        this.drawBearTileMark(ctx, cx, cy, tile.adjacentToDug);
+        this.drawBearTileMark(ctx, cx, cy, tile.adjacentToDug, tile.enemyCount || 1);
       } else if (tile.hasBoar) {
-        this.drawBoarTileMark(ctx, cx, cy, tile.adjacentToDug);
+        this.drawBoarTileMark(ctx, cx, cy, tile.adjacentToDug, tile.enemyCount || 1);
       }
 
       // Outer border:
@@ -672,7 +692,97 @@
       ctx.font = '700 9.5px "Hiragino Sans", "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('生贄を捧ぐ', 0, 26.8);
+      ctx.fillText('肉P +10', 0, 26.8);
+      ctx.restore();
+    }
+
+    drawUnbreakableRockTile(ctx, cx, cy, r, tile) {
+      ctx.save();
+      this.traceHex(ctx, cx, cy, r);
+      const grad = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+      grad.addColorStop(0, '#5a5e66');
+      grad.addColorStop(0.5, '#3b3e45');
+      grad.addColorStop(1, '#23252a');
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Rock facet polygon & jagged cracks
+      this.traceHex(ctx, cx, cy, r * 0.78);
+      ctx.fillStyle = 'rgba(130, 138, 152, 0.16)';
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(20, 22, 26, 0.75)';
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx - 14, cy - 8);
+      ctx.lineTo(cx - 2, cy - 1);
+      ctx.lineTo(cx + 12, cy - 10);
+      ctx.moveTo(cx - 2, cy - 1);
+      ctx.lineTo(cx + 4, cy + 14);
+      ctx.stroke();
+
+      this.traceHex(ctx, cx, cy, r - 0.8);
+      ctx.strokeStyle = '#1b1d21';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    drawRallyBeacon(ctx, x, y, time) {
+      const pulse = (time * 1.4) % 1;
+      ctx.save();
+      // Expanding green-gold rally ripple
+      ctx.strokeStyle = `rgba(129, 199, 132, ${(1 - pulse) * 0.85})`;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(x, y, 10 + pulse * 24, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Inner crisp rally ring + small banner pin
+      ctx.strokeStyle = '#a5d6a7';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(x, y, 15, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(24, 46, 28, 0.86)';
+      roundRectPath(ctx, x - 18, y - 28, 36, 15, 7);
+      ctx.fill();
+      ctx.strokeStyle = '#81c784';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#e8f5e9';
+      ctx.font = '800 9.5px "Hiragino Sans", "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('集合', x, y - 20.2);
+      ctx.restore();
+    }
+
+    drawQueenHpBar(ctx, hp, maxHp) {
+      const barW = 58;
+      const barH = 8;
+      const bx = -barW * 0.5;
+      const by = 24;
+      const pct = Math.max(0, Math.min(1, hp / maxHp));
+
+      ctx.save();
+      roundRectPath(ctx, bx, by, barW, barH, 4);
+      ctx.fillStyle = 'rgba(20, 10, 8, 0.90)';
+      ctx.fill();
+
+      const fillW = Math.max(0, (barW - 2.4) * pct);
+      if (fillW > 0) {
+        roundRectPath(ctx, bx + 1.2, by + 1.2, fillW, barH - 2.4, 2.8);
+        ctx.fillStyle = pct > 0.4 ? '#66bb6a' : '#ef5350';
+        ctx.fill();
+      }
+      roundRectPath(ctx, bx, by, barW, barH, 4);
+      ctx.strokeStyle = '#ffd54f';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
       ctx.restore();
     }
 
@@ -1509,7 +1619,7 @@
     /**
      * Wild Boar emblem (イノシシマーク) drawn on unbroken boar tiles
      */
-    drawBoarTileMark(ctx, x, y, isAdjacent) {
+    drawBoarTileMark(ctx, x, y, isAdjacent, count) {
       ctx.save();
       ctx.translate(x, y);
 
@@ -1609,7 +1719,27 @@
       ctx.lineTo(2.2, -3.2);
       ctx.stroke();
 
+      // Spawn count badge (×1, ×2, ×4, ×8, ×10)
+      this.drawEnemyCountBadge(ctx, 0, 19, count || 1, false);
+
       ctx.restore();
+    }
+
+    drawEnemyCountBadge(ctx, x, y, count, isBoss) {
+      const text = `×${count}`;
+      const bw = count >= 10 ? 28 : 24;
+      ctx.fillStyle = isBoss ? 'rgba(66, 12, 18, 0.92)' : 'rgba(34, 16, 12, 0.88)';
+      roundRectPath(ctx, x - bw * 0.5, y - 7, bw, 14, 6);
+      ctx.fill();
+      ctx.strokeStyle = isBoss ? '#ffd54f' : '#ffab91';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+
+      ctx.fillStyle = isBoss ? '#ffe082' : '#ffe0cc';
+      ctx.font = '800 9.5px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, x, y + 0.4);
     }
 
     /**
@@ -1759,7 +1889,7 @@
     /**
      * Wild Bear Boss emblem (熊マーク) drawn on the Bear Boss tile
      */
-    drawBearTileMark(ctx, x, y, isAdjacent) {
+    drawBearTileMark(ctx, x, y, isAdjacent, count) {
       ctx.save();
       ctx.translate(x, y);
 
@@ -1831,6 +1961,8 @@
       ctx.moveTo(7.8, -5.2);
       ctx.lineTo(2.5, -3.5);
       ctx.stroke();
+
+      this.drawEnemyCountBadge(ctx, 0, 20, count || 1, true);
 
       ctx.restore();
     }
@@ -1973,112 +2105,127 @@
     }
 
     /**
-     * Akayama Ant raider sprite (アカヤマアリ: red head & thorax, glossy dark abdomen, 6 legs, mandibles)
+     * Spotted Hyena raider sprite (ブチハイエナ: sandy tawny coat, dark spots, scruffy dorsal mane, strong jaws)
      */
-    drawAkayamaAnt(ctx, a, time) {
-      const isMoving = a.path.length > 0 || a.antState === 'retreating';
-      const legWave = isMoving ? Math.sin(a.walkPhase * 1.4) * 3.5 : Math.sin(time * 4 + a.id) * 0.8;
-      const lunge = a.attackLunge > 0 ? Math.sin(a.attackLunge * Math.PI) * 6.0 : 0;
-      const hurtJitter = a.hurtTimer > 0 ? (Math.random() - 0.5) * 2.5 : 0;
+    drawHyena(ctx, h, time) {
+      const isMoving = h.path.length > 0 || h.antState === 'retreating';
+      const hop = isMoving ? Math.abs(Math.sin(h.walkPhase)) * 2.2 : Math.sin(time * 3.8 + h.id) * 0.5;
+      const lunge = h.attackLunge > 0 ? Math.sin(h.attackLunge * Math.PI) * 6.5 : 0;
+      const hurtJitter = h.hurtTimer > 0 ? (Math.random() - 0.5) * 2.5 : 0;
 
       ctx.save();
-      ctx.translate(a.x + hurtJitter, a.y + hurtJitter);
+      ctx.translate(h.x + hurtJitter, h.y + hurtJitter);
 
       // Ground shadow
-      ctx.fillStyle = 'rgba(18, 8, 6, 0.38)';
+      ctx.fillStyle = 'rgba(18, 10, 6, 0.40)';
       ctx.beginPath();
-      ctx.ellipse(0, 3.5, 14, 9.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 4, 15, 10.5, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.rotate(a.angle);
+      ctx.translate(0, -hop);
+      ctx.rotate(h.angle);
       ctx.translate(lunge, 0);
 
-      // 6 scurrying ant legs
-      ctx.strokeStyle = '#4a1410';
-      ctx.lineWidth = 1.6;
-      ctx.lineCap = 'round';
-      const legXs = [-4, 0.5, 5];
-      for (let i = 0; i < 3; i++) {
-        const swing = (i % 2 === 0 ? 1 : -1) * legWave;
-        const lx = legXs[i];
-        // Left leg
-        ctx.beginPath();
-        ctx.moveTo(lx, -3);
-        ctx.lineTo(lx - 1.5 + swing * 0.6, -10.5);
-        ctx.lineTo(lx - 3 + swing, -13);
-        ctx.stroke();
-        // Right leg
-        ctx.beginPath();
-        ctx.moveTo(lx, 3);
-        ctx.lineTo(lx - 1.5 - swing * 0.6, 10.5);
-        ctx.lineTo(lx - 3 - swing, 13);
-        ctx.stroke();
-      }
-
-      // Glossy dark black-crimson gaster (abdomen at -X)
-      ctx.fillStyle = a.hurtTimer > 0 ? '#9c3b34' : '#261414';
-      ctx.strokeStyle = '#120808';
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.ellipse(-9.5, 0, 7.2, 5.4, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // Subtle glossy highlight on abdomen
-      ctx.fillStyle = 'rgba(255, 170, 150, 0.28)';
-      ctx.beginPath();
-      ctx.ellipse(-10.5, -1.8, 3.2, 1.4, -0.2, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Fiery red thorax (middle)
-      ctx.fillStyle = a.hurtTimer > 0 ? '#ff7066' : '#c62828';
-      ctx.strokeStyle = '#4a0d0d';
+      // Bushy dark-tipped tail at -X
+      const tailWag = Math.sin(time * 8 + h.id) * 0.25;
+      ctx.save();
+      ctx.translate(-13, 0);
+      ctx.rotate(tailWag);
+      ctx.fillStyle = '#3d2515';
+      ctx.strokeStyle = '#1c1008';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.ellipse(0, 0, 5.2, 3.6, 0, 0, Math.PI * 2);
+      ctx.ellipse(-4.0, 0, 5.2, 2.8, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+      ctx.restore();
 
-      // Red head (+X)
-      ctx.fillStyle = a.hurtTimer > 0 ? '#ff7b70' : '#d32f2f';
-      ctx.beginPath();
-      ctx.ellipse(7.5, 0, 4.8, 4.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // Dark ant eyes
-      ctx.fillStyle = '#140808';
-      ctx.beginPath();
-      ctx.arc(8.4, -2.5, 1.15, 0, Math.PI * 2);
-      ctx.arc(8.4, 2.5, 1.15, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Curved pinching mandibles
-      ctx.strokeStyle = '#3b0b08';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(11.2, -2.0);
-      ctx.quadraticCurveTo(15.2, -3.6, 15.8, -0.6);
-      ctx.moveTo(11.2, 2.0);
-      ctx.quadraticCurveTo(15.2, 3.6, 15.8, 0.6);
-      ctx.stroke();
-
-      // Waving antennae
-      const antWave = Math.sin(time * 8 + a.id) * 1.4;
-      ctx.strokeStyle = '#5c1410';
+      // Stepping dark paws
+      const swing = isMoving ? Math.sin(h.walkPhase) * 3.6 : 0;
+      ctx.fillStyle = '#4a301d';
+      ctx.strokeStyle = '#1c1008';
       ctx.lineWidth = 1.1;
       ctx.beginPath();
-      ctx.moveTo(10.5, -2.4);
-      ctx.lineTo(14.5, -6.5 + antWave);
-      ctx.moveTo(10.5, 2.4);
-      ctx.lineTo(14.5, 6.5 - antWave);
+      ctx.ellipse(-6.5 - swing * 0.5, -8.2, 3.0, 2.1, 0, 0, Math.PI * 2);
+      ctx.ellipse(-6.5 + swing * 0.5, 8.2, 3.0, 2.1, 0, 0, Math.PI * 2);
+      ctx.ellipse(6.5 + swing, -8.0, 3.2, 2.2, 0, 0, Math.PI * 2);
+      ctx.ellipse(6.5 - swing, 8.0, 3.2, 2.2, 0, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
 
-      // If carrying stolen 40 meat, visibly hold meat chunk in front mandibles!
-      if (a.carriedMeat > 0) {
-        this.drawMeatChunk(ctx, 17, 0, Math.PI * 0.5, 0.88);
+      // Sandy tawny body with spotted hyena pattern
+      ctx.fillStyle = h.hurtTimer > 0 ? '#e39a76' : '#c69557';
+      ctx.strokeStyle = '#3b2412';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(-1.2, 0, 13.0, 8.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Iconic dark chocolate hyena spots
+      ctx.fillStyle = '#3d2414';
+      ctx.beginPath();
+      ctx.arc(-7.5, -3.5, 1.9, 0, Math.PI * 2);
+      ctx.arc(-7.2, 3.8, 1.7, 0, Math.PI * 2);
+      ctx.arc(-2.5, -4.6, 2.1, 0, Math.PI * 2);
+      ctx.arc(-2.0, 4.4, 2.0, 0, Math.PI * 2);
+      ctx.arc(2.5, -3.4, 1.7, 0, Math.PI * 2);
+      ctx.arc(2.8, 3.4, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Scruffy dark dorsal mane ridge along neck/back
+      ctx.fillStyle = '#4a2e1a';
+      ctx.beginPath();
+      ctx.ellipse(1.0, 0, 8.5, 2.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Hyena Head (+X)
+      ctx.save();
+      ctx.translate(9.2, 0);
+
+      // Rounded hyena ears
+      ctx.fillStyle = '#4a2e1a';
+      ctx.strokeStyle = '#1f1208';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(-2.4, -7.2, 3.6, 0, Math.PI * 2);
+      ctx.arc(-2.4, 7.2, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Broad head
+      ctx.fillStyle = h.hurtTimer > 0 ? '#e39a76' : '#ba884b';
+      ctx.strokeStyle = '#3b2412';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 7.2, 6.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Dark muzzle & strong jaws
+      ctx.fillStyle = '#362115';
+      ctx.beginPath();
+      ctx.ellipse(5.8, 0, 3.8, 3.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Glowing yellow predator eyes
+      ctx.fillStyle = '#ffd54f';
+      ctx.beginPath();
+      ctx.arc(2.2, -3.2, 1.5, 0, Math.PI * 2);
+      ctx.arc(2.2, 3.2, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#140b06';
+      ctx.beginPath();
+      ctx.arc(2.6, -3.2, 0.7, 0, Math.PI * 2);
+      ctx.arc(2.6, 3.2, 0.7, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Visibly carry stolen 40 meat in jaws!
+      if (h.carriedMeat > 0) {
+        this.drawMeatChunk(ctx, 11, 0, Math.PI * 0.5, 0.88);
       }
 
+      ctx.restore();
       ctx.restore();
     }
 

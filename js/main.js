@@ -42,8 +42,92 @@
   const addToiletBtn = document.getElementById('btn-add-toilet');
   const addToiletLabel = document.getElementById('add-toilet-label');
   const toiletCountEl = document.getElementById('hud-toilet-count');
+  const helpBtn = document.getElementById('btn-help');
+  const helpNewDot = document.getElementById('help-new-dot');
+  const helpPanel = document.getElementById('help-panel');
+  const helpCloseBtn = document.getElementById('btn-help-close');
+  const helpTabsEl = document.getElementById('help-tabs');
+  const helpContentEl = document.getElementById('help-content');
+  const confirmModal = document.getElementById('confirm-modal');
+  const confirmModalMsg = document.getElementById('confirm-modal-msg');
+  const confirmYesBtn = document.getElementById('btn-confirm-yes');
+  const confirmNoBtn = document.getElementById('btn-confirm-no');
+  const gameoverModal = document.getElementById('gameover-modal');
+  const gameoverRetryBtn = document.getElementById('btn-gameover-retry');
   const hintPill = document.getElementById('hint-pill');
   const completeBanner = document.getElementById('complete-banner');
+
+  const HELP_TOPICS = [
+    {
+      id: 'tiles',
+      label: '🧱 タイルシステム',
+      always: true,
+      title: 'タイルシステムの基本',
+      body: [
+        '地下は六角形のタイルでできています。最初は中央の女王と周囲の寝床7マスが掘られています。',
+        '掘った空きマスには「犬の寝床」「肉貯蔵」「トイレ」を自由に配置できます。',
+        '赤茶色の敵タイルにはイノシシや熊が潜んでおり、タイルの下に書かれた「×1〜×10」の数だけ出現します（外側ほど増えて強敵になります！）。',
+      ],
+    },
+    {
+      id: 'meat',
+      label: '🍖 肉の使い方・貯蔵',
+      always: true,
+      title: '肉の集め方・使い方・貯蔵の仕方',
+      body: [
+        'イノシシを倒すと400肉、熊を倒すと2000肉が手に入ります（左上の「🍖 肉」に表示されます）。',
+        '最初は100肉までしか持てないので、左下の「🍖 肉貯蔵を作る」（コスト10肉）を空きマスに置いて上限を+50ずつ増やしましょう。',
+        '貯めた肉で犬を増やせます（柴犬50肉・甲斐犬100肉・ピンシャー100肉）。戦闘で犬が倒れても、寝床から自動で肉を消費して復活します（柴犬10肉・甲斐犬15肉・ピンシャー4肉）。',
+      ],
+    },
+    {
+      id: 'dig_rally',
+      label: '⛏️ 掘り方・呼び方',
+      always: true,
+      title: 'マスの掘り方と犬の呼び方（集合）',
+      body: [
+        '【掘り方】明るい茶色のフチがついた土をタップすると黄色い枠で掘削予約され、犬たちが集まって掘ります（人数が多いほど速く掘れます）。連続して予約しておくと通路がつながった順に掘ります。',
+        '【呼び方（集合）】通常の掘るモードのまま「すでに掘ってあるマス」をタップすると、緑の集合マーカーが出て犬たちがそこに集まります！強敵を掘る前に全員を集結させると有利です（同じマスを再タップで解除）。',
+      ],
+    },
+    {
+      id: 'offer',
+      label: '✨ ささげる肉ポイント',
+      always: true,
+      title: 'ささげる肉ポイントの貯め方と使い方',
+      body: [
+        '【貯め方】左下の「🍖 肉貯蔵を作る」を押した状態で、中央の「女王の柴犬」をタップ（かぶせるように配置）すると、10肉をささげて「ささげる肉P」が+10貯まります！',
+        '【使い方】100P貯まると右上の「✨ 進化の道」から「🐺 甲斐犬」か「🐕‍🦺 ピンシャー」のどちらか片方を解放できます。',
+        '解放済みのボタンをもう一度押すと、100Pを戻して選び直すこともできます（その場合、現在配置しているその犬種のタイルと個体はすべて消去されます）。',
+      ],
+    },
+    {
+      id: 'poop',
+      label: '💩 うんこシステム',
+      always: false,
+      title: 'うんこシステムとお掃除（マメシバ＆トイレ）',
+      body: [
+        '犬が寝床から1回復活するたびに、その寝床にうんこ（💩）が1つたまります。',
+        '2個たまると「どんよりマーク」が出て攻撃力が0.7倍に低下し、3個たまると寝床から動かなくなります（※ピンシャーだけは満タンでもHP半減で復活＆行動し続けます！）。',
+        'お掃除するには、①空きマスに「🚽 トイレを作る」（10肉・1個ずつ5秒で浄化）、②「🐕 柴犬を増やす」で既存の柴犬の寝床をタップして「マメシバ」（50肉）を生み出しましょう。マメシバが自動でうんこをトイレへ運びます！',
+      ],
+    },
+    {
+      id: 'hyena',
+      label: '🐾 ハイエナの襲来',
+      always: false,
+      title: 'チャレンジモード「ハイエナの襲来」',
+      body: [
+        '北側の丸い空洞にある削れない岩3個の側面穴から、5分ごとに3匹ずつ増えるハイエナ（HP300・攻撃30）が襲来します（1分前に上部で予告が出ます）。',
+        'ハイエナは仲間を咥えて連れ去ったり、肉を40奪って巣穴へ逃げ帰ろうとします。逃げ切られる前に倒せば仲間も肉も取り返せます！',
+        '仲間が連れ去られてしまうと、その寝床は3分間復活不能（🔒ロック）になります。また犬がいなくなると女王（HP1000）が攻撃され、女王が倒れるとゲームオーバーです！',
+      ],
+    },
+  ];
+
+  let selectedHelpId = 'tiles';
+  let lastUnlockedHelpCount = 4;
+  let pendingRevokeBreed = null;
 
   const sound = new SoundEngine();
   const game = new ShibaGame.Game(sound);
@@ -90,18 +174,30 @@
       sacrificePointsEl.textContent = String(game.sacrificePoints);
     }
     if (evolveKaiBtn && evoKaiBadge) {
-      const ready = !game.unlockedKai && game.sacrificePoints >= ShibaGame.EVOLUTION_SACRIFICE_COST;
+      const blockedByOther = !game.unlockedKai && game.unlockedPinscher;
+      const ready = !game.unlockedKai && !blockedByOther && game.sacrificePoints >= ShibaGame.EVOLUTION_SACRIFICE_COST;
       evolveKaiBtn.classList.toggle('is-unlocked', game.unlockedKai);
+      evolveKaiBtn.classList.toggle('is-locked-other', blockedByOther);
       evolveKaiBtn.classList.toggle('is-ready', ready);
-      evolveKaiBtn.disabled = game.unlockedKai;
-      evoKaiBadge.textContent = game.unlockedKai ? '解放済 ✓' : `${ShibaGame.EVOLUTION_SACRIFICE_COST} P`;
+      evolveKaiBtn.disabled = blockedByOther;
+      evoKaiBadge.textContent = game.unlockedKai
+        ? '解放済 (再押で取消)'
+        : blockedByOther
+          ? '排他中'
+          : `${ShibaGame.EVOLUTION_SACRIFICE_COST} P`;
     }
     if (evolvePinscherBtn && evoPinscherBadge) {
-      const ready = !game.unlockedPinscher && game.sacrificePoints >= ShibaGame.EVOLUTION_SACRIFICE_COST;
+      const blockedByOther = !game.unlockedPinscher && game.unlockedKai;
+      const ready = !game.unlockedPinscher && !blockedByOther && game.sacrificePoints >= ShibaGame.EVOLUTION_SACRIFICE_COST;
       evolvePinscherBtn.classList.toggle('is-unlocked', game.unlockedPinscher);
+      evolvePinscherBtn.classList.toggle('is-locked-other', blockedByOther);
       evolvePinscherBtn.classList.toggle('is-ready', ready);
-      evolvePinscherBtn.disabled = game.unlockedPinscher;
-      evoPinscherBadge.textContent = game.unlockedPinscher ? '解放済 ✓' : `${ShibaGame.EVOLUTION_SACRIFICE_COST} P`;
+      evolvePinscherBtn.disabled = blockedByOther;
+      evoPinscherBadge.textContent = game.unlockedPinscher
+        ? '解放済 (再押で取消)'
+        : blockedByOther
+          ? '排他中'
+          : `${ShibaGame.EVOLUTION_SACRIFICE_COST} P`;
     }
 
     const isBedMode = game.buildMode === 'bed';
@@ -157,33 +253,39 @@
       addToiletLabel.textContent = isToiletMode ? '配置中（終了）' : 'トイレを作る';
     }
 
-    // Challenge Mode ("アカヤマの襲来") toggle & countdown / 1-min warning banner
+    // Challenge Mode ("ハイエナの襲来") toggle & countdown / 1-min warning banner
     const isChallenge = game.gameMode === 'akayama';
     if (modeToggleBtn) {
       modeToggleBtn.classList.toggle('is-challenge', isChallenge);
-      modeToggleBtn.textContent = isChallenge ? '🐜 襲来中 (通常へ)' : '🐜 アカヤマの襲来';
+      modeToggleBtn.textContent = isChallenge ? '🐾 ハイエナ中 (通常へ)' : '🐾 ハイエナの襲来';
     }
     if (raidBanner && raidBannerText) {
       raidBanner.hidden = !isChallenge;
       if (isChallenge) {
-        const activeAnts = game.boars.filter((b) => b.kind === 'akayama').length;
+        const activeHyenas = game.boars.filter((b) => b.kind === 'akayama').length;
         const sec = Math.max(0, Math.ceil(game.raidTimer));
         const mm = String(Math.floor(sec / 60)).padStart(2, '0');
         const ss = String(sec % 60).padStart(2, '0');
         const nextCount = game.raidWave * ShibaGame.AKAYAMA_WAVE_STEP;
 
-        if (activeAnts > 0) {
+        if (activeHyenas > 0) {
           raidBanner.classList.add('is-warning');
-          raidBannerText.textContent = `🚨 アカヤマアリ襲撃中！残り ${activeAnts}匹 — 倒せば仲間と肉を取り返せる！（次波 ${mm}:${ss}）`;
+          raidBannerText.textContent = `🚨 ハイエナ襲撃中！残り ${activeHyenas}匹 — 倒せば仲間と肉を取り返せる！（次波 ${mm}:${ss}）`;
         } else if (sec <= ShibaGame.AKAYAMA_WARNING_LEAD) {
           raidBanner.classList.add('is-warning');
-          raidBannerText.textContent = `⚠️ 襲撃予告！あと ${sec}秒 でアカヤマアリ ${nextCount}匹 が東の穴から襲来します！`;
+          raidBannerText.textContent = `⚠️ 襲撃予告！あと ${sec}秒 でハイエナ ${nextCount}匹 が北の巣穴から襲来します！`;
         } else {
           raidBanner.classList.remove('is-warning');
-          raidBannerText.textContent = `🐜 アカヤマの襲来 | 第${game.raidWave}波（${nextCount}匹）まで ${mm}:${ss}`;
+          raidBannerText.textContent = `🐾 ハイエナの襲来 | 第${game.raidWave}波（${nextCount}匹）まで ${mm}:${ss}`;
         }
       }
     }
+
+    if (gameoverModal) {
+      gameoverModal.hidden = !game.gameOver;
+    }
+
+    renderHelpGuide();
 
     if (hintPill) {
       hintPill.classList.toggle('is-build-mode', game.buildMode !== 'none');
@@ -212,13 +314,10 @@
             : 'まずは土を掘って空きマスを作ってね！（左下のボタンで戻る）';
         }
       } else if (isStorageMode) {
-        const available = game.countAvailableBuildTiles();
         if (game.meat < ShibaGame.MEAT_STORAGE_COST) {
-          hintPill.textContent = `肉が足りません（肉貯蔵タイルには ${ShibaGame.MEAT_STORAGE_COST}肉 必要です）`;
+          hintPill.textContent = `肉が足りません（${ShibaGame.MEAT_STORAGE_COST}肉 必要です）`;
         } else {
-          hintPill.textContent = available > 0
-            ? '枠内の掘ったマスをタップして肉貯蔵を設置（10肉 / +50容量 / 生贄P+10）'
-            : 'まずは土を掘って空きマスを作ってね！（左下のボタンで戻る）';
+          hintPill.textContent = '空きマスで肉貯蔵（10肉/+50容量）、中央の女王に重ねると10肉→+10ささげる肉P！';
         }
       } else if (isToiletMode) {
         const available = game.countAvailableBuildTiles();
@@ -226,25 +325,25 @@
           hintPill.textContent = `肉が足りません（トイレタイルには ${ShibaGame.TOILET_COST}肉 必要です）`;
         } else {
           hintPill.textContent = available > 0
-            ? '水色枠の掘ったマスをタップしてトイレを設置（10肉・5秒で1うんこ浄化）'
+            ? '水色枠の掘ったマスをタップしてトイレを設置（10肉・1個ずつ5秒で浄化）'
             : 'まずは土を掘って空きマスを作ってね！（左下のボタンで戻る）';
         }
       } else if (game.boars.length > 0) {
-        const hasAnt = game.boars.some((b) => b.kind === 'akayama');
+        const hasHyena = game.boars.some((b) => b.kind === 'akayama');
         const hasBear = game.boars.some((b) => b.kind === 'bear');
-        if (hasAnt) {
-          hintPill.textContent = '🐜 アカヤマアリ襲来中！連れ去られる前に倒せば仲間も肉も取り返せます！';
+        if (hasHyena) {
+          hintPill.textContent = '🐾 ハイエナ襲来中！逃げ切られる前に倒せば仲間も肉も取り返せます！';
         } else if (hasBear) {
           hintPill.textContent = game.puppies.length > 0
             ? '🐻 強敵・熊出現!!（HP2000・倒すと2000肉 / 薙ぎ払いは甲斐犬ならダウンしない！）'
-            : '🐻 熊が徘徊中！肉があれば寝床から自動復活します';
+            : '🐻 熊が女王を狙っています！肉があれば寝床から自動復活します';
         } else {
           hintPill.textContent = game.puppies.length > 0
             ? '🐗 イノシシ出現！犬たちが応戦中！（倒すと400肉・復活するたび寝床に💩が1つたまります）'
-            : '🐗 イノシシが徘徊中！肉があれば寝床から自動復活します';
+            : '🐗 イノシシが女王を狙っています！肉があれば寝床から自動復活します';
         }
       } else {
-        hintPill.textContent = '土をタップで掘削予約／ドラッグ・矢印キーでスクロール／ホイールで拡大縮小';
+        hintPill.textContent = '土をタップで掘削／掘ったマスをタップで犬が集合／ドラッグでスクロール';
       }
     }
 
@@ -252,6 +351,56 @@
       const allDug = game.dugCount >= game.totalTiles;
       completeBanner.hidden = !allDug;
     }
+  }
+
+  function getVisibleHelpTopics() {
+    return HELP_TOPICS.filter((t) => {
+      if (t.always) return true;
+      if (t.id === 'poop') return !!game.hasSeenPoop;
+      if (t.id === 'hyena') return !!game.hasSeenHyena;
+      return false;
+    });
+  }
+
+  function renderHelpGuide() {
+    if (!helpTabsEl || !helpContentEl) return;
+    const topics = getVisibleHelpTopics();
+    if (topics.length > lastUnlockedHelpCount) {
+      lastUnlockedHelpCount = topics.length;
+      if (helpNewDot && helpPanel && helpPanel.hidden) {
+        helpNewDot.hidden = false;
+      }
+    }
+    if (!topics.some((t) => t.id === selectedHelpId)) {
+      selectedHelpId = topics[0].id;
+    }
+
+    helpTabsEl.innerHTML = '';
+    topics.forEach((topic) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'help-tab-btn' + (topic.id === selectedHelpId ? ' is-selected' : '');
+      btn.textContent = topic.label;
+      btn.addEventListener('click', () => {
+        selectedHelpId = topic.id;
+        renderHelpGuide();
+      });
+      helpTabsEl.appendChild(btn);
+    });
+
+    const active = topics.find((t) => t.id === selectedHelpId) || topics[0];
+    helpContentEl.innerHTML =
+      `<h3>${active.title}</h3>` +
+      active.body.map((p) => `<p>${p}</p>`).join('');
+  }
+
+  function openRevokeConfirm(breed) {
+    pendingRevokeBreed = breed;
+    if (confirmModalMsg) {
+      confirmModalMsg.textContent =
+        '解放を取り消した場合いま選択したピンシャーまたは甲斐犬のすべてのタイルと個体が消えますがそれでもいいですか？';
+    }
+    if (confirmModal) confirmModal.hidden = false;
   }
 
   game.onChange(updateHud);
@@ -344,11 +493,12 @@
       if (game.buildMode !== 'none') {
         const canPlace = game.canPlaceStructureOnTile(tile);
         const isShibaMame = game.buildMode === 'bed' && tile && tile.hasBed && tile.bedDogType === 'shiba';
-        game.hoverKey = (canPlace || isShibaMame) ? k : null;
+        const isQueenOffer = game.buildMode === 'storage' && tile && tile.isRoyal;
+        game.hoverKey = (canPlace || isShibaMame || isQueenOffer) ? k : null;
         canvas.style.cursor = (canPlace || isShibaMame || (tile && tile.isRoyal)) ? 'pointer' : 'default';
       } else {
-        game.hoverKey = tile && !tile.dug ? k : null;
-        canvas.style.cursor = tile && (!tile.dug || tile.isRoyal) ? 'pointer' : 'default';
+        game.hoverKey = tile && !tile.dug && !tile.unbreakable ? k : null;
+        canvas.style.cursor = tile && !tile.unbreakable ? 'pointer' : 'default';
       }
     }
   });
@@ -464,13 +614,64 @@
 
   if (evolveKaiBtn) {
     evolveKaiBtn.addEventListener('click', () => {
-      game.unlockEvolution('kai');
+      if (game.unlockedKai) {
+        openRevokeConfirm('kai');
+      } else {
+        game.unlockEvolution('kai');
+      }
     });
   }
 
   if (evolvePinscherBtn) {
     evolvePinscherBtn.addEventListener('click', () => {
-      game.unlockEvolution('pinscher');
+      if (game.unlockedPinscher) {
+        openRevokeConfirm('pinscher');
+      } else {
+        game.unlockEvolution('pinscher');
+      }
+    });
+  }
+
+  if (confirmYesBtn) {
+    confirmYesBtn.addEventListener('click', () => {
+      if (pendingRevokeBreed) {
+        game.revokeEvolution(pendingRevokeBreed);
+      }
+      pendingRevokeBreed = null;
+      if (confirmModal) confirmModal.hidden = true;
+    });
+  }
+
+  if (confirmNoBtn) {
+    confirmNoBtn.addEventListener('click', () => {
+      pendingRevokeBreed = null;
+      if (confirmModal) confirmModal.hidden = true;
+    });
+  }
+
+  if (gameoverRetryBtn) {
+    gameoverRetryBtn.addEventListener('click', () => {
+      game.resetGame();
+      renderer.resetCamera();
+    });
+  }
+
+  if (helpBtn && helpPanel) {
+    helpBtn.addEventListener('click', () => {
+      const opening = helpPanel.hidden;
+      helpPanel.hidden = !opening;
+      helpBtn.setAttribute('aria-expanded', opening ? 'true' : 'false');
+      if (opening) {
+        if (helpNewDot) helpNewDot.hidden = true;
+        renderHelpGuide();
+      }
+    });
+  }
+
+  if (helpCloseBtn && helpPanel) {
+    helpCloseBtn.addEventListener('click', () => {
+      helpPanel.hidden = true;
+      if (helpBtn) helpBtn.setAttribute('aria-expanded', 'false');
     });
   }
 

@@ -75,8 +75,9 @@
   const PINSCHER_BED_COST = 100;
   const PINSCHER_REVIVE_COST = 4;
   const MAMESHIBA_COST = 50;
-  const EVOLUTION_SACRIFICE_COST = 100; // Kai Ken & Pinscher each unlock at 100 Sacrifice Points
-  const STORAGE_SACRIFICE_GAIN = 10;    // +10 Sacrifice Points per Meat Storage tile built
+  const EVOLUTION_SACRIFICE_COST = 100; // Kai Ken OR Pinscher unlocks at 100 ささげる肉ポイント
+  const QUEEN_OFFER_MEAT_COST = 10;     // Placing meat storage onto the Queen converts 10 meat -> +10 ささげる肉ポイント
+  const QUEEN_MAX_HP = 1000;            // Queen HP: 1000 (0 = Game Over)
   const SHIBA_REVIVE_DURATION = 2.2;
   const MEAT_STORAGE_COST = 10;
   const MEAT_STORAGE_CAPACITY = 50;
@@ -86,12 +87,19 @@
   const POOP_GLOOM_MULTIPLIER = 0.7; // At 2+ poop: gloom mark + 0.7x combat power
   const MAMESHIBA_SPEED = 86;
 
-  // Challenge Mode: "アカヤマの襲来" (Formica sanguinea Raid) constants
-  const AKAYAMA_TUNNEL_KEYS = ['2,0', '3,0', '4,0', '5,0', '6,0', '7,0', '8,0'];
-  const AKAYAMA_ENTRANCE_KEY = '8,0';
+  // Challenge Mode: "ハイエナの襲来" (Hyena Raid) constants
+  // Rounded northern grotto extending above the initial 7 tiles, with 3 unbreakable bedrock tiles
+  // and the hyena entrance hole nestled on the side of those unbreakable rocks!
+  const HYENA_GROTTO_DUG_KEYS = [
+    '0,-2', '1,-2',
+    '0,-3', '1,-3', '2,-3',
+    '0,-4', '3,-4',
+  ];
+  const HYENA_UNBREAKABLE_KEYS = ['1,-4', '2,-4', '2,-5'];
+  const AKAYAMA_ENTRANCE_KEY = '3,-4'; // Side hole flanking the 3 unbreakable rocks
   const AKAYAMA_WAVE_INTERVAL = 300;  // 5 minutes between raids
   const AKAYAMA_WARNING_LEAD = 60;    // 1 minute pre-raid warning
-  const AKAYAMA_WAVE_STEP = 3;        // +3 ants per wave (3, 6, 9, ...)
+  const AKAYAMA_WAVE_STEP = 3;        // +3 hyenas per wave (3, 6, 9, ...)
   const AKAYAMA_MAX_HP = 300;
   const AKAYAMA_ATTACK_DAMAGE = 30;
   const AKAYAMA_ATTACK_INTERVAL = 1.0;
@@ -100,6 +108,24 @@
   const AKAYAMA_MEAT_STEAL = 40;
   const AKAYAMA_ABDUCT_LOCK_SEC = 180; // 3 minutes bed lockout if dog is carried away
   const AKAYAMA_STRIKE_RANGE = HEX_SIZE * 1.15;
+
+  // Distance-based enemy spawn count per broken enemy tile:
+  // Scales 1 -> 2 -> 4 -> 8 -> max 10 near the outer wall!
+  function getBoarSpawnCount(dist) {
+    if (dist <= 5) return 1;
+    if (dist <= 8) return 2;
+    if (dist <= 12) return 4;
+    if (dist <= 15) return 8;
+    return 10;
+  }
+
+  function getBearSpawnCount(dist) {
+    if (dist <= 7) return 1;
+    if (dist <= 11) return 2;
+    if (dist <= 14) return 4;
+    if (dist <= 16) return 6;
+    return 8;
+  }
 
   // Deterministic enemy tile generation across the 20-side hex map:
   // Exact 50 Wild Boar tiles & 5 Wild Bear Boss tiles (1/10 ratio!)
@@ -207,8 +233,17 @@
       this.storageCount = 0;
       this.toiletCount = 0;
       this.emergencyMeatTimer = 0;
+      this.queenHp = QUEEN_MAX_HP;
+      this.queenMaxHp = QUEEN_MAX_HP;
+      this.queenHurtTimer = 0;
+      this.gameOver = false;
+      this.rallyKey = null;
 
-      // Challenge mode ("アカヤマの襲来") state
+      // Dynamic Help Guide unlock flags
+      this.hasSeenPoop = false;
+      this.hasSeenHyena = this.gameMode === 'akayama';
+
+      // Challenge mode ("ハイエナの襲来") state
       this.raidWave = 1;
       this.raidTimer = AKAYAMA_WAVE_INTERVAL;
       this.raidWarningTriggered = false;
@@ -237,12 +272,14 @@
       if (this.gameMode === next) return;
       this.saveState();
       this.gameMode = next;
+      if (next === 'akayama') this.hasSeenHyena = true;
       try {
         global.localStorage.setItem(MODE_STORAGE_KEY, next);
       } catch (e) {}
       this.buildMode = 'none';
       this.initFreshState();
       this.loadState();
+      if (next === 'akayama') this.hasSeenHyena = true;
       this.emitChange();
     }
 
@@ -278,13 +315,20 @@
       this.storageCount = 0;
       this.toiletCount = 0;
       this.emergencyMeatTimer = 0;
+      this.queenHp = QUEEN_MAX_HP;
+      this.queenMaxHp = QUEEN_MAX_HP;
+      this.queenHurtTimer = 0;
+      this.gameOver = false;
+      this.rallyKey = null;
       this.raidWave = 1;
       this.raidTimer = AKAYAMA_WAVE_INTERVAL;
       this.raidWarningTriggered = false;
       this._lastHudSecond = -1;
+      if (this.gameMode === 'akayama') this.hasSeenHyena = true;
 
       const isChallenge = this.gameMode === 'akayama';
-      const tunnelSet = isChallenge ? new Set(AKAYAMA_TUNNEL_KEYS) : null;
+      const grottoSet = isChallenge ? new Set(HYENA_GROTTO_DUG_KEYS) : null;
+      const rockSet = isChallenge ? new Set(HYENA_UNBREAKABLE_KEYS) : null;
 
       const coords = Hex.generateHexDisk(MAP_RADIUS);
       for (let i = 0; i < coords.length; i++) {
@@ -294,10 +338,16 @@
         const pos = Hex.axialToPixel(q, r, HEX_SIZE);
         const isRoyal = q === 0 && r === 0;
         const isBed = dist === 1;
-        const isTunnel = !!(tunnelSet && tunnelSet.has(k));
-        const dug = dist <= 1 || isTunnel;
-        const hasBoar = !dug && BOAR_TILE_KEYS.has(k);
-        const hasBear = !dug && BEAR_TILE_KEYS.has(k);
+        const isUnbreakable = !!(rockSet && rockSet.has(k));
+        const isGrotto = !!(grottoSet && grottoSet.has(k));
+        const dug = !isUnbreakable && (dist <= 1 || isGrotto);
+        const hasBoar = !dug && !isUnbreakable && BOAR_TILE_KEYS.has(k);
+        const hasBear = !dug && !isUnbreakable && BEAR_TILE_KEYS.has(k);
+        const enemyCount = hasBear
+          ? getBearSpawnCount(dist)
+          : hasBoar
+            ? getBoarSpawnCount(dist)
+            : 0;
 
         const tile = {
           q,
@@ -307,6 +357,7 @@
           x: pos.x,
           y: pos.y,
           dug,
+          unbreakable: isUnbreakable,
           isRoyal,
           isRaidEntrance: isChallenge && k === AKAYAMA_ENTRANCE_KEY,
           hasBed: isBed,
@@ -319,6 +370,7 @@
           toiletProgress: 0,
           hasBoar,
           hasBear,
+          enemyCount,
           queued: false,
           progress: 0,
           adjacentToDug: false,
@@ -546,13 +598,14 @@
         ant.y = entrance.y + Math.sin(jitterAngle) * Math.min(16, 4 + i * 1.5);
       }
       this.spawnTapRingParticle(entrance.x, entrance.y, '#ff5252');
-      this.spawnFloatingText(entrance.x, entrance.y - 24, `🐜 アカヤマアリ第${this.raidWave}波 (${count}匹) 襲来!!`, '#ff7043');
+      this.spawnFloatingText(entrance.x, entrance.y - 24, `🐾 ハイエナ第${this.raidWave}波 (${count}匹) 襲来!!`, '#ff7043');
       if (this.sound) this.sound.playBoarAppear();
 
       this.raidWave += 1;
       this.raidTimer = AKAYAMA_WAVE_INTERVAL;
       this.raidWarningTriggered = false;
       this.activeTargetKey = null;
+      this.rallyKey = null;
       this.saveState();
       this.emitChange();
     }
@@ -583,8 +636,12 @@
     }
 
     unlockEvolution(breed) {
+      // Exclusive evolution: cannot unlock Kai Ken while Pinscher is unlocked (and vice versa)
       if (breed === 'kai') {
-        if (this.unlockedKai) return false;
+        if (this.unlockedKai || this.unlockedPinscher) {
+          if (this.sound) this.sound.playError();
+          return false;
+        }
         if (this.sacrificePoints < EVOLUTION_SACRIFICE_COST) {
           if (this.sound) this.sound.playError();
           return false;
@@ -599,7 +656,10 @@
         return true;
       }
       if (breed === 'pinscher') {
-        if (this.unlockedPinscher) return false;
+        if (this.unlockedPinscher || this.unlockedKai) {
+          if (this.sound) this.sound.playError();
+          return false;
+        }
         if (this.sacrificePoints < EVOLUTION_SACRIFICE_COST) {
           if (this.sound) this.sound.playError();
           return false;
@@ -614,6 +674,79 @@
         return true;
       }
       return false;
+    }
+
+    /**
+     * Revoke an unlocked evolution breed: refunds 100 ささげる肉ポイント,
+     * destroys all bed tiles and individual dogs of that breed.
+     */
+    revokeEvolution(breed) {
+      if (breed !== 'kai' && breed !== 'pinscher') return false;
+      if (breed === 'kai' && !this.unlockedKai) return false;
+      if (breed === 'pinscher' && !this.unlockedPinscher) return false;
+
+      // Destroy all beds of this breed
+      for (let i = 0; i < this.tileList.length; i++) {
+        const t = this.tileList[i];
+        if (t.hasBed && t.bedDogType === breed) {
+          t.hasBed = false;
+          t.bedDogType = null;
+          t.bedSlots = [];
+          t.poopCount = 0;
+          this.spawnDigCompleteBurst(t.x, t.y);
+        }
+      }
+
+      // Remove all individual dogs of this breed (and detach if carried by a hyena)
+      for (let i = this.puppies.length - 1; i >= 0; i--) {
+        const p = this.puppies[i];
+        if (p.dogType === breed) {
+          if (p.capturedByAntId !== null && p.capturedByAntId !== undefined) {
+            for (let b = 0; b < this.boars.length; b++) {
+              if (this.boars[b].carriedDogId === p.id) this.boars[b].carriedDogId = null;
+            }
+          }
+          this.puppies.splice(i, 1);
+        }
+      }
+
+      if (breed === 'kai') this.unlockedKai = false;
+      if (breed === 'pinscher') this.unlockedPinscher = false;
+      if (this.buildMode === breed) this.buildMode = 'none';
+
+      this.sacrificePoints += EVOLUTION_SACRIFICE_COST;
+      this.spawnFloatingText(0, -24, `解放取消! +${EVOLUTION_SACRIFICE_COST} ささげる肉P`, '#ffe082');
+      if (this.sound) this.sound.playReserve(false);
+
+      this.saveState();
+      this.emitChange();
+      return true;
+    }
+
+    /**
+     * Placing a Meat Storage tile onto the Queen (0,0) converts 10 meat into +10 ささげる肉ポイント!
+     */
+    offerMeatStorageToQueen(queenTile) {
+      if (this.meat < QUEEN_OFFER_MEAT_COST) {
+        this.spawnFloatingText(queenTile.x, queenTile.y - 16, `肉が足りない (${QUEEN_OFFER_MEAT_COST}肉)`, '#ff8a80');
+        if (this.sound) this.sound.playError();
+        return false;
+      }
+      this.meat -= QUEEN_OFFER_MEAT_COST;
+      this.sacrificePoints += QUEEN_OFFER_MEAT_COST;
+      this.kingHappyTimer = 1.4;
+      this.spawnTapRingParticle(queenTile.x, queenTile.y, '#ff7043');
+      this.spawnHeartParticle(queenTile.x, queenTile.y - 14);
+      this.spawnFloatingText(
+        queenTile.x,
+        queenTile.y - 22,
+        `+${QUEEN_OFFER_MEAT_COST} ささげる肉P (-${QUEEN_OFFER_MEAT_COST}肉)`,
+        '#ffab91'
+      );
+      if (this.sound) this.sound.playSacrifice();
+      this.saveState();
+      this.emitChange();
+      return true;
     }
 
     getMaxMeat() {
@@ -738,15 +871,13 @@
       this.meat -= MEAT_STORAGE_COST;
       tile.hasMeatStorage = true;
       tile.justDugAnim = 1;
-      // Each Meat Storage tile grants +10 Sacrifice Points toward Evolution!
-      this.sacrificePoints += STORAGE_SACRIFICE_GAIN;
       this.recomputeTileFlags();
 
       this.spawnTapRingParticle(tile.x, tile.y, '#ff8a65');
       this.spawnFloatingText(
         tile.x,
         tile.y - 16,
-        `-${MEAT_STORAGE_COST}肉 (+${MEAT_STORAGE_CAPACITY}容量 / +${STORAGE_SACRIFICE_GAIN}生贄P)`,
+        `-${MEAT_STORAGE_COST}肉 (+${MEAT_STORAGE_CAPACITY}容量)`,
         '#ffab91'
       );
       if (this.sound) this.sound.playPlaceStorage();
@@ -788,8 +919,8 @@
         const tile = this.tileList[i];
         if (tile.hasMeatStorage) storageCount++;
         if (tile.hasToilet) toiletCount++;
-        if (tile.dug) {
-          dugCount++;
+        if (tile.dug || tile.unbreakable) {
+          if (tile.dug) dugCount++;
           tile.adjacentToDug = false;
         } else {
           const neighbors = Hex.getNeighbors(tile.q, tile.r);
@@ -849,10 +980,57 @@
      *   puppies dig queued tiles in order as soon as corridors reach them!)
      */
     canReserveTile(tile) {
-      return !!(tile && !tile.dug);
+      return !!(tile && !tile.dug && !tile.unbreakable);
+    }
+
+    setRallyTile(tile) {
+      if (!tile || !tile.dug || tile.isRoyal) return false;
+      if (this.rallyKey === tile.key) {
+        // Re-tap active rally flag to cancel rally
+        this.rallyKey = null;
+        this.spawnFloatingText(tile.x, tile.y - 14, '集合解除', '#d9b18a');
+        this.assignPuppiesToActiveTarget();
+        this.emitChange();
+        return true;
+      }
+      this.rallyKey = tile.key;
+      this.spawnTapRingParticle(tile.x, tile.y, '#81c784');
+      this.spawnFloatingText(tile.x, tile.y - 16, '🐾 集合!', '#a5d6a7');
+      if (this.sound) this.sound.playReserve(true);
+      this.dispatchDogsToRally();
+      this.emitChange();
+      return true;
+    }
+
+    dispatchDogsToRally() {
+      if (!this.rallyKey || this.boars.length > 0) return;
+      const targetTile = this.tiles.get(this.rallyKey);
+      if (!targetTile || !targetTile.dug) {
+        this.rallyKey = null;
+        return;
+      }
+      const getNeighbors = (k) => this.getWalkableNeighborKeys(k);
+      for (let i = 0; i < this.puppies.length; i++) {
+        const p = this.puppies[i];
+        if (this.isDogStuckInBed(p)) continue;
+        if (p.capturedByAntId !== null && p.capturedByAntId !== undefined) continue;
+        if (!this.isWalkableKey(p.currentKey)) p.currentKey = p.homeBedKey;
+
+        const path = Hex.bfsShortestPath(p.currentKey, new Set([this.rallyKey]), getNeighbors);
+        if (path && path.length > 0) {
+          const curTile = this.tiles.get(p.currentKey);
+          const offCenter = curTile
+            ? Math.hypot(p.x - curTile.x, p.y - curTile.y) > 0.24 * HEX_SIZE
+            : false;
+          p.path = path.length > 1 && offCenter ? path.slice() : path.slice(1);
+          p.state = 'rallying';
+          this.updateNextWaypoint(p);
+        }
+      }
     }
 
     handleHexTap(q, r) {
+      if (this.gameOver) return false;
       const k = Hex.key(q, r);
       const tile = this.tiles.get(k);
       if (!tile) return false;
@@ -902,14 +1080,12 @@
       }
 
       if (this.buildMode === 'storage') {
+        if (tile.isRoyal) {
+          // Placing/overlaying meat storage onto the Queen converts 10 meat -> +10 ささげる肉ポイント!
+          return this.offerMeatStorageToQueen(tile);
+        }
         if (this.canPlaceStructureOnTile(tile)) {
           return this.placeMeatStorage(tile);
-        }
-        if (tile.isRoyal) {
-          this.kingHappyTimer = 1.4;
-          this.spawnHeartParticle(tile.x, tile.y - 12);
-          if (this.sound) this.sound.playKingPat();
-          return true;
         }
         return false;
       }
@@ -935,7 +1111,13 @@
         return true;
       }
 
-      if (tile.dug) return false;
+      // Unbreakable bedrock tiles in Hyena grotto cannot be dug
+      if (tile.unbreakable) return false;
+
+      // Normal dig mode: tapping an already-dug tile rallies all dogs to gather there!
+      if (tile.dug) {
+        return this.setRallyTile(tile);
+      }
 
       if (tile.queued) {
         // Toggle off reservation
@@ -955,6 +1137,7 @@
       }
 
       if (this.canReserveTile(tile)) {
+        this.rallyKey = null; // Queuing a dig tile releases rally so dogs go dig
         tile.queued = true;
         this.digQueue.push(k);
         this.spawnTapRingParticle(tile.x, tile.y, '#ffd54f');
@@ -1165,6 +1348,12 @@
       } else if (p.state === 'goingToDig') {
         p.waypointX = p.digSlotX;
         p.waypointY = p.digSlotY;
+      } else if (p.state === 'rallying' && this.rallyKey) {
+        const rt = this.tiles.get(this.rallyKey);
+        if (rt) {
+          p.waypointX = rt.x + p.offsetX;
+          p.waypointY = rt.y + p.offsetY;
+        }
       }
     }
 
@@ -1206,11 +1395,15 @@
     }
 
     update(dt) {
+      if (this.gameOver) return;
       const clampedDt = Math.min(dt, 0.1);
       this.time += clampedDt;
 
       if (this.kingHappyTimer > 0) {
         this.kingHappyTimer = Math.max(0, this.kingHappyTimer - clampedDt);
+      }
+      if (this.queenHurtTimer > 0) {
+        this.queenHurtTimer = Math.max(0, this.queenHurtTimer - clampedDt);
       }
 
       // Gentle sleeping Zzz above the King Shiba
@@ -1230,8 +1423,8 @@
         }
       }
 
-      // Ensure an active target is assigned if any queued tile is accessible (and no boars active)
-      if (this.boars.length === 0 && !this.activeTargetKey && this.digQueue.length > 0) {
+      // Ensure an active target is assigned if any queued tile is accessible (and no boars/rally active)
+      if (this.boars.length === 0 && !this.rallyKey && !this.activeTargetKey && this.digQueue.length > 0) {
         const nextKey = this.findNextAccessibleQueuedKey();
         if (nextKey) {
           this.assignPuppiesToActiveTarget();
@@ -1316,15 +1509,25 @@
         p.wagPhase += clampedDt * (p.state === 'digging' ? 18 : 7.5);
 
         if (p.state === 'idle') {
+          if (this.rallyKey && p.currentKey === this.rallyKey) {
+            // Stay calmly assembled at the rally tile
+            continue;
+          }
           p.idleTimer -= clampedDt;
           if (p.idleTimer <= 0) {
-            this.pickWanderDestination(p);
+            if (this.rallyKey) {
+              this.dispatchDogsToRally();
+            } else {
+              this.pickWanderDestination(p);
+            }
             if (p.state === 'idle') {
               p.idleTimer = 1.0 + Math.random() * 1.5;
             }
           }
-        } else if (p.state === 'walking' || p.state === 'goingToDig') {
-          const speed = p.state === 'goingToDig' ? PUPPY_DIG_RUSH_SPEED : PUPPY_WANDER_SPEED;
+        } else if (p.state === 'walking' || p.state === 'goingToDig' || p.state === 'rallying') {
+          const speed = p.state === 'goingToDig' || p.state === 'rallying'
+            ? PUPPY_DIG_RUSH_SPEED
+            : PUPPY_WANDER_SPEED;
           const dx = p.waypointX - p.x;
           const dy = p.waypointY - p.y;
           const dist = Math.hypot(dx, dy);
@@ -1559,30 +1762,67 @@
             }
           }
         } else {
-          // No living puppies left: boar patrols dug area gently without hurting the King
-          b.repathTimer -= dt;
-          if (b.path.length === 0 && b.repathTimer <= 0) {
-            const distMap = Hex.bfsDistances(b.currentKey, getNeighbors);
-            const keys = Array.from(distMap.keys()).filter((k) => k !== b.currentKey);
-            if (keys.length > 0) {
-              const dest = keys[Math.floor(Math.random() * keys.length)];
-              const path = Hex.bfsShortestPath(b.currentKey, new Set([dest]), getNeighbors);
-              if (path && path.length > 1) {
-                b.path = path.slice(1);
-                const nextT = this.tiles.get(b.path[0]);
-                if (nextT) {
-                  b.waypointX = nextT.x;
-                  b.waypointY = nextT.y;
-                }
-              }
-            }
-            b.repathTimer = 1.6;
-          }
-          if (b.path.length > 0) {
-            this.stepBoarAlongPath(b, dt);
+          // No free dogs left: Boar / Bear marches to Ring-1 and attacks the Queen (HP 1000)!
+          this.attackQueenWithEnemy(b, dt, getNeighbors);
+        }
+      }
+    }
+
+    attackQueenWithEnemy(b, dt, getNeighbors) {
+      const distToQueen = Math.hypot(b.x, b.y);
+      const queenStrikeRange = HEX_SIZE * 1.95;
+
+      if (distToQueen <= queenStrikeRange) {
+        b.path = [];
+        b.angle = lerpAngle(b.angle, Math.atan2(-b.y, -b.x), Math.min(1, dt * 12));
+        b.attackTimer -= dt;
+        if (b.attackTimer <= 0) {
+          b.attackTimer += b.attackInterval || BOAR_ATTACK_INTERVAL;
+          b.attackLunge = 1;
+          this.damageQueen(b.attackDamage || BOAR_ATTACK_DAMAGE);
+        }
+        return;
+      }
+
+      // March via BFS toward the nearest walkable Ring-1 tile surrounding the Queen (0,0)
+      const ring1Set = new Set(Hex.DIRECTIONS.map((d) => Hex.key(d.q, d.r)).filter((k) => this.isWalkableKey(k)));
+      b.repathTimer -= dt;
+      if (b.path.length === 0 || b.repathTimer <= 0) {
+        const path = Hex.bfsShortestPath(b.currentKey, ring1Set, getNeighbors);
+        b.repathTimer = 0.5;
+        if (path && path.length > 1) {
+          const curTile = this.tiles.get(b.currentKey);
+          const offCenter = curTile
+            ? Math.hypot(b.x - curTile.x, b.y - curTile.y) > 0.24 * HEX_SIZE
+            : false;
+          b.path = offCenter ? path.slice() : path.slice(1);
+          const nextT = this.tiles.get(b.path[0]);
+          if (nextT) {
+            b.waypointX = nextT.x;
+            b.waypointY = nextT.y;
           }
         }
       }
+      if (b.path.length > 0) {
+        this.stepBoarAlongPath(b, dt);
+      }
+    }
+
+    damageQueen(amount) {
+      if (this.gameOver) return;
+      this.queenHp = Math.max(0, this.queenHp - amount);
+      this.queenHurtTimer = 0.28;
+      this.spawnCombatHitParticle(0, 0, '#ff5252', 9);
+      this.spawnFloatingText(0, -26, `👑 -${amount}`, '#ff5252');
+      if (this.sound) this.sound.playBoarHit();
+
+      if (this.queenHp <= 0) {
+        this.gameOver = true;
+        this.spawnKnockoutBurst(0, 0);
+        if (this.sound) this.sound.playBearRoar();
+      }
+      this.saveState();
+      this.emitChange();
     }
 
     updateAkayamaAnt(ant, dt, getNeighbors) {
@@ -1753,13 +1993,9 @@
         }
       } else if (nearestDog) {
         targetKey = nearestDog.currentKey;
-      } else if (this.meat > 0) {
-        // No free dogs left: grab meat instead!
-        ant.raidRole = 'meat';
-        targetKey = '1,0';
       } else {
-        // Nothing left to steal: retreat out of entrance
-        ant.antState = 'retreating';
+        // No free dogs left: Hyena attacks the Queen (HP 1000)!
+        this.attackQueenWithEnemy(ant, dt, getNeighbors);
         return;
       }
 
@@ -2046,6 +2282,7 @@
               slot.reviveProgress = 0;
               // Every revival adds +1 poop to that dog's bed (max 3)
               tile.poopCount = Math.min(MAX_BED_POOP, (tile.poopCount || 0) + 1);
+              if (tile.poopCount > 0) this.hasSeenPoop = true;
               this.syncPinscherPoopHp(tile);
 
               const revived = this.createPuppyOnBed(tile.key, undefined, dogType, s);
@@ -2101,18 +2338,23 @@
       if (this.mameshibas.length === 0) return;
       const getNeighbors = (k) => this.getWalkableNeighborKeys(k);
 
-      // Collect all toilet tiles
-      const toilets = [];
+      // Collect toilets with open capacity (STRICTLY 1 poop max per toilet until purified!)
+      const freeToilets = [];
       for (let i = 0; i < this.tileList.length; i++) {
-        if (this.tileList[i].hasToilet) toilets.push(this.tileList[i]);
+        const t = this.tileList[i];
+        if (t.hasToilet && (t.toiletPoop || 0) === 0) freeToilets.push(t);
       }
 
-      // Count how many Mameshibas are already heading to each dirty bed
+      // Track beds & toilets already claimed by Mameshibas
       const claimedPerBed = new Map();
+      const claimedToilets = new Set();
       for (let i = 0; i < this.mameshibas.length; i++) {
         const m = this.mameshibas[i];
         if (m.state === 'toDirtyBed' && m.targetBedKey) {
           claimedPerBed.set(m.targetBedKey, (claimedPerBed.get(m.targetBedKey) || 0) + 1);
+        }
+        if (m.carryingPoop && m.state === 'toToilet' && m.targetToiletKey) {
+          claimedToilets.add(m.targetToiletKey);
         }
       }
 
@@ -2121,28 +2363,31 @@
         m.wagPhase += dt * (m.carryingPoop ? 15 : 9);
 
         if (m.carryingPoop) {
-          // Carry poop to nearest toilet tile
-          if (toilets.length === 0) {
+          // Only drop into an empty toilet (toiletPoop === 0)! Wait until one finishes purifying.
+          const curTarget = m.targetToiletKey ? this.tiles.get(m.targetToiletKey) : null;
+          if (!curTarget || !curTarget.hasToilet || (curTarget.toiletPoop || 0) > 0) {
+            m.targetToiletKey = null;
             m.state = 'idle';
-            continue;
+            m.path = [];
           }
-          if (m.state !== 'toToilet' || !m.targetToiletKey || !this.tiles.get(m.targetToiletKey)?.hasToilet) {
+
+          if (m.state !== 'toToilet') {
             const distMap = Hex.bfsDistances(m.currentKey, getNeighbors);
             let bestToilet = null;
-            let bestScore = Infinity;
-            for (let t = 0; t < toilets.length; t++) {
-              const tt = toilets[t];
+            let bestDist = Infinity;
+            for (let t = 0; t < freeToilets.length; t++) {
+              const tt = freeToilets[t];
+              if (claimedToilets.has(tt.key)) continue;
               const d = distMap.get(tt.key);
-              if (d === undefined) continue;
-              const score = d + tt.toiletPoop * 1.5;
-              if (score < bestScore) {
-                bestScore = score;
+              if (d !== undefined && d < bestDist) {
+                bestDist = d;
                 bestToilet = tt;
               }
             }
             if (bestToilet) {
               const path = Hex.bfsShortestPath(m.currentKey, new Set([bestToilet.key]), getNeighbors);
               m.targetToiletKey = bestToilet.key;
+              claimedToilets.add(bestToilet.key);
               m.state = 'toToilet';
               if (path && path.length > 0) {
                 const curTile = this.tiles.get(m.currentKey);
@@ -2159,8 +2404,9 @@
             const arrived = this.stepMameAlongPath(m, dt);
             if (arrived) {
               const tt = this.tiles.get(m.targetToiletKey);
-              if (tt && tt.hasToilet) {
-                tt.toiletPoop = (tt.toiletPoop || 0) + 1;
+              if (tt && tt.hasToilet && (tt.toiletPoop || 0) === 0) {
+                tt.toiletPoop = 1;
+                tt.toiletProgress = 0;
                 m.carryingPoop = false;
                 m.targetToiletKey = null;
                 m.state = 'idle';
@@ -2169,17 +2415,19 @@
                 this.saveState();
                 this.emitChange();
               } else {
+                // Another Mameshiba filled it first: wait for next empty toilet
                 m.targetToiletKey = null;
+                m.state = 'idle';
               }
             }
           }
           continue;
         }
 
-        // Not carrying poop: look for a dirty bed IF at least one toilet exists
+        // Not carrying poop: only clean if at least one empty toilet exists (1 poop max per toilet!)
         if (m.state === 'toDirtyBed') {
           const bt = this.tiles.get(m.targetBedKey);
-          if (!bt || !bt.hasBed || bt.poopCount <= 0 || toilets.length === 0) {
+          if (!bt || !bt.hasBed || bt.poopCount <= 0 || freeToilets.length === 0) {
             m.state = 'idle';
             m.targetBedKey = null;
             m.path = [];
@@ -2194,7 +2442,6 @@
                 m.targetBedKey = null;
                 m.state = 'idle';
                 this.spawnFloatingText(bt.x, bt.y - 14, '💩回収!', '#80deea');
-                // If dog was stuck at 3 poop and now dropped to 2, let it resume
                 if (this.boars.length === 0 && this.activeTargetKey) {
                   this.assignPuppiesToActiveTarget();
                 }
@@ -2209,8 +2456,8 @@
           continue;
         }
 
-        // Try to claim a dirty bed if toilets exist
-        if (toilets.length > 0) {
+        // Try to claim a dirty bed if an empty toilet is available
+        if (freeToilets.length > 0) {
           const distMap = Hex.bfsDistances(m.currentKey, getNeighbors);
           let bestBed = null;
           let bestScore = Infinity;
@@ -2452,11 +2699,13 @@
     completeDig(tile) {
       const hadBoar = !!tile.hasBoar;
       const hadBear = !!tile.hasBear;
+      const spawnCount = Math.max(1, tile.enemyCount || 1);
       tile.progress = 1;
       tile.dug = true;
       tile.queued = false;
       tile.hasBoar = false;
       tile.hasBear = false;
+      tile.enemyCount = 0;
       tile.justDugAnim = 1;
 
       const idx = this.digQueue.indexOf(tile.key);
@@ -2466,16 +2715,35 @@
       this.spawnDigCompleteBurst(tile.x, tile.y);
 
       if (hadBear) {
-        this.spawnBoarAtTile(tile, undefined, 'bear');
+        for (let n = 0; n < spawnCount; n++) {
+          const b = this.spawnBoarAtTile(tile, undefined, 'bear');
+          if (spawnCount > 1) {
+            const ang = (Math.PI * 2 * n) / spawnCount;
+            b.x = tile.x + Math.cos(ang) * 14;
+            b.y = tile.y + Math.sin(ang) * 14;
+          }
+        }
         this.spawnTapRingParticle(tile.x, tile.y, '#ff5252');
-        this.spawnFloatingText(tile.x, tile.y - 24, '🐻 熊出現!!', '#ff8a80');
+        this.spawnFloatingText(tile.x, tile.y - 24, `🐻 熊 ×${spawnCount} 出現!!`, '#ff8a80');
         if (this.sound) this.sound.playBearRoar();
         this.activeTargetKey = null;
+        this.rallyKey = null;
       } else if (hadBoar) {
-        this.spawnBoarAtTile(tile, undefined, 'boar');
+        for (let n = 0; n < spawnCount; n++) {
+          const b = this.spawnBoarAtTile(tile, undefined, 'boar');
+          if (spawnCount > 1) {
+            const ang = (Math.PI * 2 * n) / spawnCount;
+            b.x = tile.x + Math.cos(ang) * Math.min(18, 6 + spawnCount * 1.2);
+            b.y = tile.y + Math.sin(ang) * Math.min(18, 6 + spawnCount * 1.2);
+          }
+        }
         this.spawnTapRingParticle(tile.x, tile.y, '#ff5252');
+        if (spawnCount > 1) {
+          this.spawnFloatingText(tile.x, tile.y - 22, `🐗 イノシシ ×${spawnCount} 出現!`, '#ffab91');
+        }
         if (this.sound) this.sound.playBoarAppear();
         this.activeTargetKey = null;
+        this.rallyKey = null;
       } else {
         if (this.sound) this.sound.playDigComplete();
         this.activeTargetKey = null;
@@ -2692,11 +2960,14 @@
             kind: b.kind || 'boar',
           }));
         const payload = {
-          v: 6,
+          v: 7,
           meat: this.meat,
+          queenHp: this.queenHp,
           sacrificePoints: this.sacrificePoints,
           unlockedKai: this.unlockedKai,
           unlockedPinscher: this.unlockedPinscher,
+          hasSeenPoop: this.hasSeenPoop,
+          hasSeenHyena: this.hasSeenHyena,
           raidWave: this.raidWave,
           raidTimer: Math.max(10, Math.floor(this.raidTimer)),
           dug: dugKeys,
@@ -2720,14 +2991,22 @@
         const raw = global.localStorage.getItem(this.getActiveStorageKey());
         if (!raw) return;
         const data = JSON.parse(raw);
-        if (!data || ![1, 2, 3, 4, 5, 6].includes(data.v)) return;
+        if (!data || ![1, 2, 3, 4, 5, 6, 7].includes(data.v)) return;
 
         if (typeof data.sacrificePoints === 'number' && !Number.isNaN(data.sacrificePoints)) {
           this.sacrificePoints = Math.max(0, Math.floor(data.sacrificePoints));
         }
         if (typeof data.unlockedKai === 'boolean') this.unlockedKai = data.unlockedKai;
         if (typeof data.unlockedPinscher === 'boolean') this.unlockedPinscher = data.unlockedPinscher;
+        // Enforce exclusive evolution on legacy saves if both were somehow unlocked
+        if (this.unlockedKai && this.unlockedPinscher) this.unlockedPinscher = false;
+        if (typeof data.queenHp === 'number' && !Number.isNaN(data.queenHp) && data.queenHp > 0) {
+          this.queenHp = Math.min(QUEEN_MAX_HP, Math.floor(data.queenHp));
+        }
+        if (data.hasSeenPoop) this.hasSeenPoop = true;
+        if (data.hasSeenHyena) this.hasSeenHyena = true;
         if (this.gameMode === 'akayama') {
+          this.hasSeenHyena = true;
           if (typeof data.raidWave === 'number' && data.raidWave >= 1) this.raidWave = Math.floor(data.raidWave);
           if (typeof data.raidTimer === 'number' && data.raidTimer > 0) {
             this.raidTimer = Math.min(AKAYAMA_WAVE_INTERVAL, data.raidTimer);
@@ -2738,10 +3017,11 @@
         if (Array.isArray(data.dug)) {
           for (let i = 0; i < data.dug.length; i++) {
             const tile = this.tiles.get(data.dug[i]);
-            if (tile) {
+            if (tile && !tile.unbreakable) {
               tile.dug = true;
               tile.hasBoar = false;
               tile.hasBear = false;
+              tile.enemyCount = 0;
             }
           }
         }
@@ -2749,14 +3029,20 @@
         if (Array.isArray(data.brokenBoars)) {
           for (let i = 0; i < data.brokenBoars.length; i++) {
             const tile = this.tiles.get(data.brokenBoars[i]);
-            if (tile) tile.hasBoar = false;
+            if (tile) {
+              tile.hasBoar = false;
+              tile.enemyCount = 0;
+            }
           }
         }
 
         if (Array.isArray(data.brokenBears)) {
           for (let i = 0; i < data.brokenBears.length; i++) {
             const tile = this.tiles.get(data.brokenBears[i]);
-            if (tile) tile.hasBear = false;
+            if (tile) {
+              tile.hasBear = false;
+              tile.enemyCount = 0;
+            }
           }
         }
 
@@ -2775,7 +3061,7 @@
             const tile = this.tiles.get(entry.key);
             if (tile && tile.dug && !tile.isRoyal && !tile.hasMeatStorage) {
               tile.hasToilet = true;
-              tile.toiletPoop = Math.max(0, Math.floor(entry.poop || 0));
+              tile.toiletPoop = Math.max(0, Math.min(1, Math.floor(entry.poop || 0)));
               tile.toiletProgress = Math.max(0, Math.min(0.99, entry.progress || 0));
             }
           }
@@ -2803,6 +3089,7 @@
               tile.hasBed = true;
               tile.bedDogType = kind;
               tile.poopCount = Math.max(0, Math.min(MAX_BED_POOP, Math.floor(entry.poop || 0)));
+              if (tile.poopCount > 0) this.hasSeenPoop = true;
 
               const expectedCount = kind === 'pinscher' ? PINSCHER_PER_BED : 1;
               const savedStatuses = Array.isArray(entry.slots)
@@ -2932,7 +3219,8 @@
     PINSCHER_MAX_HP,
     MAMESHIBA_COST,
     EVOLUTION_SACRIFICE_COST,
-    STORAGE_SACRIFICE_GAIN,
+    QUEEN_OFFER_MEAT_COST,
+    QUEEN_MAX_HP,
     MEAT_STORAGE_COST,
     MEAT_STORAGE_CAPACITY,
     TOILET_COST,
