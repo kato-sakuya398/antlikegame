@@ -88,19 +88,20 @@
   const MAMESHIBA_SPEED = 86;
 
   // Challenge Mode: "ハイエナの襲来" (Hyena Raid) constants
-  // Rounded northern grotto extending above the initial 7 tiles, with 3 unbreakable bedrock tiles
-  // and the hyena entrance hole nestled on the side of those unbreakable rocks!
+  // Rounded northern grotto extending above the initial 7 tiles, with 3 clearly separated
+  // unbreakable bedrock tiles along its West, North, and East rims — each with its own side doorway!
   const HYENA_GROTTO_DUG_KEYS = [
     '0,-2', '1,-2',
     '0,-3', '1,-3', '2,-3',
-    '0,-4', '1,-5', '3,-4',
+    '1,-4', '2,-4', '3,-4',
+    '2,-5', '3,-5',
   ];
-  const HYENA_UNBREAKABLE_KEYS = ['1,-4', '2,-4', '2,-5'];
-  // 3 doorways carved directly into the side faces of the 3 unbreakable rocks:
+  const HYENA_UNBREAKABLE_KEYS = ['0,-4', '3,-6', '4,-4'];
+  // 3 clearly separated doorways carved directly into the side faces of the 3 unbreakable rocks:
   const HYENA_DOORWAYS = [
-    { rockKey: '1,-4', exitKey: '1,-3' }, // South-East side face of west rock
-    { rockKey: '2,-4', exitKey: '3,-4' }, // East side face of east rock
-    { rockKey: '2,-5', exitKey: '1,-5' }, // West side face of north rock
+    { idx: 1, rockKey: '0,-4', exitKey: '1,-4' }, // ① West rock -> East side face into (1,-4)
+    { idx: 2, rockKey: '3,-6', exitKey: '3,-5' }, // ② North rock -> South-East side face into (3,-5)
+    { idx: 3, rockKey: '4,-4', exitKey: '3,-4' }, // ③ East rock -> West side face into (3,-4)
   ];
   const HYENA_ENTRANCE_KEY_SET = new Set(HYENA_DOORWAYS.map((d) => d.exitKey));
   const AKAYAMA_WAVE_INTERVAL = 300;  // 5 minutes between raids
@@ -342,7 +343,7 @@
       const grottoSet = isChallenge ? new Set(HYENA_GROTTO_DUG_KEYS) : null;
       const rockSet = isChallenge ? new Set(HYENA_UNBREAKABLE_KEYS) : null;
       const doorwayByRock = isChallenge
-        ? new Map(HYENA_DOORWAYS.map((d) => [d.rockKey, d.exitKey]))
+        ? new Map(HYENA_DOORWAYS.map((d) => [d.rockKey, d]))
         : null;
       const doorwayByExit = isChallenge
         ? new Map(HYENA_DOORWAYS.map((d) => [d.exitKey, d.rockKey]))
@@ -379,7 +380,8 @@
           isRoyal,
           isRaidEntrance: !!(doorwayByExit && doorwayByExit.has(k)),
           raidSourceRockKey: doorwayByExit ? (doorwayByExit.get(k) || null) : null,
-          rockArchExitKey: doorwayByRock ? (doorwayByRock.get(k) || null) : null,
+          rockArchExitKey: doorwayByRock && doorwayByRock.has(k) ? doorwayByRock.get(k).exitKey : null,
+          rockArchIndex: doorwayByRock && doorwayByRock.has(k) ? doorwayByRock.get(k).idx : 0,
           hasBed: isBed,
           bedDogType: isBed ? 'shiba' : null, // 'shiba' | 'kai' | 'pinscher' | null
           bedSlots: isBed ? [{ status: 'alive', reviveProgress: 0, lockTimer: 0 }] : [],

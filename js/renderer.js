@@ -154,9 +154,17 @@
       // 4. Subtle warm lantern glow around the royal chamber (0,0)
       this.drawRoyalAmbientGlow(ctx);
 
-      // 5. Draw visible un-dug soil hexes (with raised wall edge & bright brown border if adjacent to dug)
+      // 5. Draw visible un-dug soil hexes first, then unbreakable rocks on top so side doorways & labels never clip
+      const visibleRocks = [];
       for (let i = 0; i < visibleUndug.length; i++) {
-        this.drawUndugTile(ctx, visibleUndug[i]);
+        if (visibleUndug[i].unbreakable) {
+          visibleRocks.push(visibleUndug[i]);
+        } else {
+          this.drawUndugTile(ctx, visibleUndug[i]);
+        }
+      }
+      for (let i = 0; i < visibleRocks.length; i++) {
+        this.drawUndugTile(ctx, visibleRocks[i]);
       }
 
       // 6. Draw visible dog beds, meat storages, and toilets
@@ -767,19 +775,20 @@
           ctx.restore();
 
           // Upright compact label near the doorway midpoint
+          const idxLabel = tile.rockArchIndex ? ['', '①', '②', '③'][tile.rockArchIndex] || '' : '';
           const mx = (cx + exitT.x) * 0.5;
-          const my = (cy + exitT.y) * 0.5 - 16;
-          ctx.fillStyle = 'rgba(42, 12, 12, 0.88)';
-          roundRectPath(ctx, mx - 20, my - 6.5, 40, 13, 6);
+          const my = (cy + exitT.y) * 0.5 - 17;
+          ctx.fillStyle = 'rgba(42, 12, 12, 0.90)';
+          roundRectPath(ctx, mx - 23, my - 7, 46, 14, 7);
           ctx.fill();
-          ctx.strokeStyle = 'rgba(255, 138, 101, 0.78)';
-          ctx.lineWidth = 1.0;
+          ctx.strokeStyle = 'rgba(255, 138, 101, 0.85)';
+          ctx.lineWidth = 1.1;
           ctx.stroke();
           ctx.fillStyle = '#ffd5cc';
           ctx.font = '800 8.5px "Hiragino Sans", "Segoe UI", sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText('🐾出入口', mx, my + 0.3);
+          ctx.fillText(`🐾入口${idxLabel}`, mx, my + 0.4);
         }
       }
 
